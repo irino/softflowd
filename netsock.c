@@ -124,6 +124,12 @@ connsock (struct sockaddr_storage *addr, socklen_t len, int hoplimit,
 
   switch (addr->ss_family) {
     case AF_INET:
+      /* -L also sets the TTL of the datagrams to a unicast host (see
+       * softflowd.8). The kernel refuses 0 there, which is no error. */
+      if (hoplimit != -1) {
+        int ttl = hoplimit;
+        (void) setsockopt (s, IPPROTO_IP, IP_TTL, &ttl, sizeof (ttl));
+      }
       /* Default to link-local TTL for multicast addresses */
       if (hoplimit == -1 && IN_MULTICAST (in4->sin_addr.s_addr))
         hoplimit = 1;
@@ -139,6 +145,12 @@ connsock (struct sockaddr_storage *addr, socklen_t len, int hoplimit,
       }
       break;
     case AF_INET6:
+      /* -L also sets the hop limit of the datagrams to a unicast host */
+      if (hoplimit != -1) {
+        int hops = hoplimit;
+        (void) setsockopt (s, IPPROTO_IPV6, IPV6_UNICAST_HOPS, &hops,
+                           sizeof (hops));
+      }
       /* Default to link-local hoplimit for multicast addresses */
       if (hoplimit == -1 && IN6_IS_ADDR_MULTICAST (&in6->sin6_addr))
         hoplimit = 1;
