@@ -40,7 +40,7 @@ These are imported by `softflowd_test.py`; they are not meant to be run.
 | `softflowd_test_psamp.py` | PSAMP checks (`-v psamp` sender and `-R` receiver). Also used by `psamp_regress.py`. |
 | `softflowd_test_ntopng.py` | ntopng checks (the ZMQ export of `-v ntopng`). |
 | `softflowd_test_parity.py` | Parity checks, part 1: what softflowd+ (C++) and the Rust version must do byte for byte like softflowd (C), offline (exported datagrams, control replies, logs), the live capture on `lo` with `-m` and the stops by signal and control command, and the golden datagrams. |
-| `softflowd_test_parity_live.py` | Parity checks, part 2: live capture, daemon, signals, the start order (`parity_start_order`), CLI errors, and the comparison of a pair (`run_single_comparison`). |
+| `softflowd_test_parity_live.py` | Parity checks, part 2: live capture, daemon, signals, the start order (`parity_start_order`), the values of `-H`, `-t` and `-i` (`parity_strict_options`), the destinations of `-n`, `-l`, `-L` and the options given twice (`parity_destinations`), CLI errors, and the comparison of a pair (`run_single_comparison`). |
 
 ## Steps of a pair comparison
 

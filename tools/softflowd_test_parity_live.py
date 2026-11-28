@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import softflowd_test_helper as helper
 from softflowd_test_helper import (
@@ -27,6 +27,7 @@ from softflowd_test_helper import (
 )
 from softflowd_test_parity import (
     parity_control_replies,
+    parity_datagrams_differ,
     parity_debug_log,
     parity_expire_all_time,
     parity_export_bytes,
@@ -789,9 +790,10 @@ PARITY_TIMEOUT_VALUES = [
 PARITY_INTERFACE_SPECS = ["lo", ":lo", "0:lo", "5:lo", "abc:lo", "70000:lo", "-1:lo", "+3:lo"]
 
 
-def _parity_exit(daemon: str, pcap: str, extra: List[str]) -> Tuple[int, str]:
+def _parity_exit(daemon: str, pcap: str, extra: List[str],
+                 destination: str = "127.0.0.1:9") -> Tuple[int, str]:
     """The exit status of daemon -r pcap and, for an error, the first line of its message."""
-    r = subprocess.run([daemon, "-r", pcap, "-n", "127.0.0.1:9"] + extra, capture_output=True,
+    r = subprocess.run([daemon, "-r", pcap, "-n", destination] + extra, capture_output=True,
                        text=True, timeout=30, stdin=subprocess.DEVNULL)
     lines = r.stderr.splitlines()
     return r.returncode, (lines[0] if r.returncode != 0 and lines else "")
@@ -869,6 +871,135 @@ def parity_strict_options(a_daemon: str, b_daemon: str, pcap: str) -> bool:
     return ok
 
 
+PARITY_REPEATED_OPTIONS = [
+    ["-a", "-a"], ["-b", "-b"], ["-D", "-D"], ["-l", "-l"], ["-N", "-N"], ["-6", "-6"], ["-M", "-M"],
+    ["-g", "-g"], ["-d", "-d"], ["-v", "9", "-v", "10"], ["-m", "10", "-m", "20"],
+    ["-L", "5", "-L", "6"], ["-T", "ether", "-T", "vlan"], ["-e", "192.0.2.1", "-e", "192.0.2.2"],
+    ["-s", "10", "-s", "20"], ["-A", "micro", "-A", "milli"], ["-x", "2", "-x", "3"],
+    ["-H", "aa:bb:cc:dd:ee:ff", "-H", "aa:bb:cc:dd:ee:00"], ["-p", "/tmp/a.pid", "-p", "/tmp/b.pid"],
+    ["-c", "/tmp/a.ctl", "-c", "/tmp/b.ctl"], ["-B", "1000", "-B", "2000"],
+    # The packet sources are refused twice.
+    ["-i", "lo", "-i", "lo"],
+]
+
+PARITY_HOPLIMITS = ["0", "1", "64", "255", "256", "-1", "+5", "abc", "", "5x", " 5", "007", "1.5",
+                    "99999999999"]
+
+# -n: a list of host:port. A space around a comma is accepted by the Rust version and refused by
+# C (getaddrinfo), and a list of more than 16 destinations is cut by C and not by the Rust
+# version (D52, D53); neither is here.
+PARITY_DESTINATION_LISTS = [
+    "127.0.0.1:9,", "127.0.0.1:9,,127.0.0.1:9", ",127.0.0.1:9", "", "127.0.0.1", "127.0.0.1:",
+    ":9", "a:b", "127.0.0.1:9,bad", "127.0.0.1:99999", "127.0.0.1:0", "localhost:9,localhost:9",
+    "nosuchhost.invalid:9", "udp:127.0.0.1:9", "127.0.0.1:9;127.0.0.1:9",
+]
+
+
+def _parity_udp_sinks(count: int) -> List[socket.socket]:
+    sinks = []
+    for _ in range(count):
+        sink = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sink.bind(("127.0.0.1", 0))
+        sink.settimeout(0.3)
+        sink.setsockopt(socket.IPPROTO_IP, getattr(socket, "IP_RECVTTL", 12), 1)  # Linux
+        sinks.append(sink)
+    return sinks
+
+
+def _parity_drain(sink: socket.socket) -> List[Tuple[bytes, Optional[int]]]:
+    """The datagrams that arrived at sink, each with its TTL."""
+    got: List[Tuple[bytes, Optional[int]]] = []
+    try:
+        while True:
+            data, ancillary, _, _ = sink.recvmsg(65535, 64)
+            ttl = None
+            for _level, _type, value in ancillary:
+                if len(value) >= 1:
+                    ttl = struct.unpack("@i", value[:4])[0] if len(value) >= 4 else value[0]
+            got.append((data, ttl))
+    except socket.timeout:
+        pass
+    return got
+
+
+def _parity_to_destinations(daemon: str, pcap: str, version: str, count: int, extra: List[str]
+                            ) -> Tuple[int, List[List[Tuple[bytes, Optional[int]]]]]:
+    """Replay pcap to count UDP sinks with -n and return the exit status and what each sink got."""
+    sinks = _parity_udp_sinks(count)
+    try:
+        destinations = ",".join(f"127.0.0.1:{s.getsockname()[1]}" for s in sinks)
+        r = subprocess.run([daemon, "-r", pcap, "-a", "-n", destinations, "-v", version] + extra,
+                           capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+        return r.returncode, [_parity_drain(s) for s in sinks]
+    finally:
+        for s in sinks:
+            s.close()
+
+
+def parity_destinations(a_daemon: str, b_daemon: str, pcaps: Dict[str, str]) -> bool:
+    """-n with several destinations, -l (load balance), -L (TTL of the datagrams to a unicast
+    host), the values of -L and -n, and an option that is given twice."""
+    ok = True
+    cases = [
+        ("2 destinations, -v 10", "smoke", "10", 2, []),
+        ("3 destinations, -l, -v 5", "many", "5", 3, ["-l"]),
+        ("3 destinations, -l, -v 9", "many", "9", 3, ["-l"]),
+        ("3 destinations, -l, -v 10", "many", "10", 3, ["-l"]),
+        ("16 destinations, -l, -v 10", "many", "10", 16, ["-l"]),
+        ("-L 7", "smoke", "10", 1, ["-L", "7"]),
+        ("-L 255", "smoke", "10", 1, ["-L", "255"]),
+        ("-L 0", "smoke", "10", 1, ["-L", "0"]),
+        ("no -L", "smoke", "10", 1, []),
+    ]
+    different = []
+    for name, pcap, version, count, extra in cases:
+        a_status, a_sinks = _parity_to_destinations(a_daemon, pcaps[pcap], version, count, extra)
+        b_status, b_sinks = _parity_to_destinations(b_daemon, pcaps[pcap], version, count, extra)
+        why = None
+        if a_status != b_status:
+            why = f"exit status A {a_status}, B {b_status}"
+        else:
+            for n, (a, b) in enumerate(zip(a_sinks, b_sinks), 1):
+                if [t for _, t in a] != [t for _, t in b]:
+                    why = f"destination {n}: TTL A {[t for _, t in a][:3]}, B {[t for _, t in b][:3]}"
+                    break
+                d = parity_datagrams_differ([x for x, _ in a], [x for x, _ in b], version)
+                if d:
+                    why = f"destination {n}: {d}"
+                    break
+        if why:
+            different.append(f"{name}: {why}")
+    if different:
+        ok = False
+        print_red(f"    - destinations, -l and -L: {len(different)} of {len(cases)} DIFFERENT")
+        for line in different:
+            print_red(f"        {line}")
+    else:
+        print_green(f"    - destinations, -l and -L ({len(cases)}): MATCHED")
+    for name, args_of, values in (
+            ("-L values", lambda v: ["-L", v], PARITY_HOPLIMITS),
+            ("-n lists", None, PARITY_DESTINATION_LISTS),
+            ("options given twice", lambda v: v, PARITY_REPEATED_OPTIONS)):
+        different = []
+        for value in values:
+            if args_of is None:  # a list of destinations
+                a = _parity_exit(a_daemon, pcaps["smoke"], [], value)
+                b = _parity_exit(b_daemon, pcaps["smoke"], [], value)
+            else:
+                a = _parity_exit(a_daemon, pcaps["smoke"], args_of(value))
+                b = _parity_exit(b_daemon, pcaps["smoke"], args_of(value))
+            if a != b:
+                different.append(f"{value!r}: A {a}, B {b}")
+        if different:
+            ok = False
+            print_red(f"    - {name}: {len(different)} of {len(values)} DIFFERENT")
+            for line in different:
+                print_red(f"        {line}")
+        else:
+            print_green(f"    - {name} ({len(values)}): MATCHED")
+    return ok
+
+
 def test_parity(a_daemon: str, b_daemon: str, ctl_a: Optional[str], ctl_b: Optional[str]) -> bool:
     """Compat step for a strict pair: what was checked by hand while softflowd+ followed softflowd."""
     print("  [Step 6] Verifying that B does what A does, byte for byte...")
@@ -881,6 +1012,7 @@ def test_parity(a_daemon: str, b_daemon: str, ctl_a: Optional[str], ctl_b: Optio
     ok = parity_debug_log(a_daemon, b_daemon, pcaps) and ok
     ok = parity_start_order(a_daemon, b_daemon, ctl_a, ctl_b, pcaps["smoke"]) and ok
     ok = parity_strict_options(a_daemon, b_daemon, pcaps["smoke"]) and ok
+    ok = parity_destinations(a_daemon, b_daemon, pcaps) and ok
     # -M must not change what softflowd+ exports.  The C builds do not keep this: with -M (a thread
     # for the export) the number of the datagrams and the uptime in their headers depend on the timing
     # (three runs of one C build with -M differ from each other), so there is nothing to compare.
