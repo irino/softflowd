@@ -30,6 +30,9 @@ fn parse_pcap_buffer_size(value: &str) -> Result<usize, String> {
                   A 'traffic flow' is communication between two IP addresses or (if the \n\
                   overlying protocol is TCP or UDP) address/port tuples."
 )]
+// As getopt in C, an option that is given again is not an error: the last one counts
+// (`overrides_with`). The packet sources -i, -r and -R are not in it, C refuses them twice, and
+// -t and -n add up.
 pub struct RsoftflowdArgs {
     /// Specify interface to listen on (\[idx:\]interface)
     #[arg(
@@ -53,6 +56,7 @@ pub struct RsoftflowdArgs {
 
     /// Record pid in specified file (default: /var/run/softflowd.pid)
     #[arg(
+        overrides_with = "pidfile",
         short = 'p',
         long = "pidfile",
         value_name = "pidfile",
@@ -62,6 +66,7 @@ pub struct RsoftflowdArgs {
 
     /// Location of control socket (default: /var/run/softflowd.ctl)
     #[arg(
+        overrides_with = "ctlsock",
         short = 'c',
         long = "control-socket",
         value_name = "socketfile",
@@ -71,6 +76,7 @@ pub struct RsoftflowdArgs {
 
     /// Specify maximum number of flows to track (1 or more, default 8192)
     #[arg(
+        overrides_with = "max_flows",
         short = 'm',
         long = "max-flows",
         value_name = "max_flows",
@@ -91,6 +97,7 @@ pub struct RsoftflowdArgs {
 
     /// Don't daemonise (run in foreground)
     #[arg(
+        overrides_with = "dont_fork",
         short = 'd',
         long = "foreground",
         help = "Don't daemonise (run in foreground)"
@@ -99,6 +106,7 @@ pub struct RsoftflowdArgs {
 
     /// Debug mode: foreground + verbosity + track v6 flows
     #[arg(
+        overrides_with = "debug",
         short = 'D',
         long = "debug",
         help = "Debug mode: foreground + verbosity + track v6 flows"
@@ -106,7 +114,7 @@ pub struct RsoftflowdArgs {
     pub debug: bool,
 
     /// NetFlow export packet version (1|5|9|10|psamp)
-    #[arg(
+    #[arg(overrides_with = "netflow_version", 
         short = 'v',
         long = "netflow-version",
         value_name = "version",
@@ -136,6 +144,7 @@ pub struct RsoftflowdArgs {
 
     /// Set TTL/hoplimit for export datagrams
     #[arg(
+        overrides_with = "hoplimit",
         short = 'L',
         long = "hoplimit",
         value_name = "hoplimit",
@@ -144,7 +153,7 @@ pub struct RsoftflowdArgs {
     pub hoplimit: Option<i32>,
 
     /// Set flow tracking level (default: full)
-    #[arg(
+    #[arg(overrides_with = "track_level", 
         short = 'T',
         long = "track",
         value_name = "level",
@@ -155,7 +164,7 @@ pub struct RsoftflowdArgs {
     pub track_level: String,
 
     /// Specify transport layer protocol for exporting packets (udp|tcp|sctp)
-    #[arg(
+    #[arg(overrides_with = "transport_protocol", 
         short = 'P',
         long = "export-protocol",
         value_name = "protocol",
@@ -167,6 +176,7 @@ pub struct RsoftflowdArgs {
 
     /// Specify periodical sampling rate (denominator)
     #[arg(
+        overrides_with = "sampling_rate",
         short = 's',
         long = "sampling-rate",
         value_name = "rate",
@@ -176,7 +186,7 @@ pub struct RsoftflowdArgs {
     pub sampling_rate: u32,
 
     /// Specify length for packet capture (snaplen)
-    #[arg(
+    #[arg(overrides_with = "capture_length", 
         short = 'C',
         long = "snaplen",
         value_name = "capture_length",
@@ -188,6 +198,7 @@ pub struct RsoftflowdArgs {
 
     /// Specify send interface name (Linux only)
     #[arg(
+        overrides_with = "send_interface",
         short = 'S',
         long = "send-interface",
         value_name = "send_interface_name",
@@ -197,6 +208,7 @@ pub struct RsoftflowdArgs {
 
     /// Specify Exporter IP (IPv4 or IPv6) address
     #[arg(
+        overrides_with = "exporter_ip",
         short = 'e',
         long = "exporter-ip",
         value_name = "address",
@@ -206,6 +218,7 @@ pub struct RsoftflowdArgs {
 
     /// Require the whole TCP/UDP/ICMP header instead of only the fields used
     #[arg(
+        overrides_with = "full_transport_header_check",
         short = 'f',
         long = "full-transport-header-check",
         help = "Require the whole TCP/UDP/ICMP header instead of only the fields used (ports, TCP flags, ICMP type/code)"
@@ -213,7 +226,7 @@ pub struct RsoftflowdArgs {
     pub full_transport_header_check: bool,
 
     /// Flow table lookup: tree, hash-tree (default) or hash
-    #[arg(
+    #[arg(overrides_with = "flow_lookup", 
         short = 'F',
         long = "flow-lookup",
         value_name = "mode",
@@ -225,6 +238,7 @@ pub struct RsoftflowdArgs {
 
     /// Load balancing mode for multiple destinations
     #[arg(
+        overrides_with = "load_balance",
         short = 'l',
         long = "load-balance",
         help = "Load balancing mode for multiple destinations"
@@ -233,6 +247,7 @@ pub struct RsoftflowdArgs {
 
     /// Track IPv6 flows, regardless of whether selected NetFlow export protocol supports it
     #[arg(
+        overrides_with = "always_v6",
         short = '6',
         long = "track-ipv6",
         help = "Track IPv6 flows, regardless of whether selected NetFlow export protocol supports it"
@@ -241,6 +256,7 @@ pub struct RsoftflowdArgs {
 
     /// Specify MAC Address to determine direction (requires -T ether)
     #[arg(
+        overrides_with = "direction_mac",
         short = 'H',
         long = "direction-mac",
         value_name = "MAC",
@@ -249,7 +265,7 @@ pub struct RsoftflowdArgs {
     pub direction_mac: Option<String>,
 
     /// Specify absolute time format for exporting records (sec|milli|micro|nano)
-    #[arg(
+    #[arg(overrides_with = "time_format", 
         short = 'A',
         long = "absolute-time",
         value_name = "format",
@@ -259,7 +275,7 @@ pub struct RsoftflowdArgs {
     pub time_format: Option<String>,
 
     /// Libpcap buffer size in bytes
-    #[arg(
+    #[arg(overrides_with = "buffer_size", 
         short = 'B',
         long = "pcap-buffer-size",
         value_name = "bytes",
@@ -270,6 +286,7 @@ pub struct RsoftflowdArgs {
 
     /// Bidirectional mode in IPFIX (-b work with -v 10)
     #[arg(
+        overrides_with = "bidirection",
         short = 'b',
         long = "bidirectional",
         help = "Bidirectional mode in IPFIX (-b work with -v 10)"
@@ -286,15 +303,26 @@ pub struct RsoftflowdArgs {
     pub recv_port: Option<u16>,
 
     /// Enable multithread
-    #[arg(short = 'M', long = "multithread", help = "Enable multithread")]
+    #[arg(
+        overrides_with = "use_thread",
+        short = 'M',
+        long = "multithread",
+        help = "Enable multithread"
+    )]
     pub use_thread: bool,
 
     /// Disable promiscuous mode
-    #[arg(short = 'N', long = "no-promisc", help = "Disable promiscuous mode")]
+    #[arg(
+        overrides_with = "no_promisc",
+        short = 'N',
+        long = "no-promisc",
+        help = "Disable promiscuous mode"
+    )]
     pub no_promisc: bool,
 
     /// Specify number of MPLS labels (1 to 10)
     #[arg(
+        overrides_with = "max_num_label",
         short = 'x',
         long = "mpls-labels",
         value_name = "labels",
@@ -304,6 +332,7 @@ pub struct RsoftflowdArgs {
 
     /// Specify seconds for reinitialize boot time
     #[arg(
+        overrides_with = "boot_time_reinit",
         short = 'I',
         long = "reinit-interval",
         value_name = "seconds",
@@ -313,6 +342,7 @@ pub struct RsoftflowdArgs {
 
     /// Gauge cpu clock for benchmark
     #[arg(
+        overrides_with = "gauge_clock",
         short = 'g',
         long = "gauge-cpu-clock",
         help = "Gauge cpu clock (total and export) for benchmark"
@@ -325,6 +355,7 @@ pub struct RsoftflowdArgs {
 
     /// Adjusting time for reading pcap file (-a work with -r)
     #[arg(
+        overrides_with = "adjust_time",
         short = 'a',
         long = "adjust-time",
         help = "Adjusting time for reading pcap file (-a work with -r)"

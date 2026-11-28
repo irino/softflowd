@@ -86,6 +86,33 @@ fn test_d26_no_packet_source_and_source_given_twice() {
 }
 
 #[test]
+fn an_option_given_twice_is_not_an_error_but_a_source_given_twice_is() {
+    // C (getopt): the last one counts; the program goes on to open the file.
+    for args in [
+        vec!["-b", "-b", "-r", "x.pcap"],
+        vec!["-v", "9", "-v", "10", "-r", "x.pcap"],
+        vec!["-m", "10", "-m", "20", "-r", "x.pcap"],
+        vec!["-T", "ether", "-T", "vlan", "-r", "x.pcap"],
+        vec!["-L", "5", "-L", "6", "-r", "x.pcap"],
+    ] {
+        let text = stderr(&run(&args));
+        assert!(
+            text.starts_with("pcap_open_offline(x.pcap)"),
+            "{args:?}: {text}"
+        );
+    }
+    // The last value is the one that is checked.
+    let text = stderr(&run(&["-v", "10", "-v", "99", "-r", "x.pcap"]));
+    assert_eq!(text, "Invalid NetFlow version\n");
+    // C: "Packet source already specified." for a second -r or -i.
+    let text = stderr(&run(&["-r", "a.pcap", "-r", "b.pcap"]));
+    assert!(
+        text.starts_with("Packet source already specified."),
+        "{text}"
+    );
+}
+
+#[test]
 fn test_d26_a_word_that_begins_with_a_dash_is_the_value_of_an_option() {
     // getopt() takes the next word as the value: -r reads the file "-n".
     let out = run(&["-r", "-n", "127.0.0.1:9"]);
