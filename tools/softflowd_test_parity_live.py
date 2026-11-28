@@ -12,6 +12,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from typing import Dict, List, Optional, Tuple
 
@@ -892,7 +893,12 @@ PARITY_DESTINATION_LISTS = [
     "127.0.0.1:9,", "127.0.0.1:9,,127.0.0.1:9", ",127.0.0.1:9", "", "127.0.0.1", "127.0.0.1:",
     ":9", "a:b", "127.0.0.1:9,bad", "127.0.0.1:99999", "127.0.0.1:0", "localhost:9,localhost:9",
     "nosuchhost.invalid:9", "udp:127.0.0.1:9", "127.0.0.1:9;127.0.0.1:9",
+    # IPv6 (an error on a machine without it, the same in both), and multicast
+    "[::1]:9", "[::1]:9,127.0.0.1:9", "239.1.1.1:9",
 ]
+
+# -P: strcasecmp() in C. "sctp" is not here: softflowd+ falls back to UDP when it fails (D56).
+PARITY_EXPORT_PROTOCOLS = ["udp", "UDP", "tcp", "Tcp", "TCP", "icmp", "", "tcp ", "ud", "--"]
 
 
 def _parity_udp_sinks(count: int) -> List[socket.socket]:
@@ -936,6 +942,38 @@ def _parity_to_destinations(daemon: str, pcap: str, version: str, count: int, ex
             s.close()
 
 
+def _parity_tcp_stream(daemon: str, pcap: str) -> Tuple[int, bytes]:
+    """Replay pcap with -P tcp to a listening socket and return the exit status and the bytes."""
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    received = bytearray()
+
+    def serve() -> None:
+        try:
+            server.settimeout(10)
+            conn, _ = server.accept()
+            conn.settimeout(1.0)
+            while True:
+                data = conn.recv(65535)
+                if not data:
+                    break
+                received.extend(data)
+        except (socket.timeout, OSError):
+            pass
+
+    thread = threading.Thread(target=serve)
+    thread.start()
+    try:
+        r = subprocess.run([daemon, "-r", pcap, "-a", "-v", "10", "-P", "tcp", "-n",
+                            f"127.0.0.1:{server.getsockname()[1]}"],
+                           capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+    finally:
+        thread.join()
+        server.close()
+    return r.returncode, bytes(received)
+
+
 def parity_destinations(a_daemon: str, b_daemon: str, pcaps: Dict[str, str]) -> bool:
     """-n with several destinations, -l (load balance), -L (TTL of the datagrams to a unicast
     host), the values of -L and -n, and an option that is given twice."""
@@ -976,8 +1014,21 @@ def parity_destinations(a_daemon: str, b_daemon: str, pcaps: Dict[str, str]) -> 
             print_red(f"        {line}")
     else:
         print_green(f"    - destinations, -l and -L ({len(cases)}): MATCHED")
+    a_tcp = _parity_tcp_stream(a_daemon, pcaps["smoke"])
+    b_tcp = _parity_tcp_stream(b_daemon, pcaps["smoke"])
+    why = None
+    if a_tcp[0] != b_tcp[0] or not a_tcp[1]:
+        why = f"exit status A {a_tcp[0]}, B {b_tcp[0]}, bytes A {len(a_tcp[1])}, B {len(b_tcp[1])}"
+    else:
+        why = parity_datagrams_differ([a_tcp[1]], [b_tcp[1]], "10")
+    if why:
+        ok = False
+        print_red(f"    - -P tcp to a listening collector: DIFFERENT: {why}")
+    else:
+        print_green(f"    - -P tcp to a listening collector ({len(a_tcp[1])} bytes): MATCHED")
     for name, args_of, values in (
             ("-L values", lambda v: ["-L", v], PARITY_HOPLIMITS),
+            ("-P values", lambda v: ["-P", v], PARITY_EXPORT_PROTOCOLS),
             ("-n lists", None, PARITY_DESTINATION_LISTS),
             ("options given twice", lambda v: v, PARITY_REPEATED_OPTIONS)):
         different = []
