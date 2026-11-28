@@ -493,11 +493,9 @@ fn send_fixed_packet(sp: &mut SendParameter, packet: &mut [u8], offset: usize, c
     sp.param.records_sent += count as u64;
     let count_bytes = count.to_be_bytes();
     packet[2..4].copy_from_slice(&count_bytes);
-
-    let mut sent = 0;
     if sp
         .target
-        .send_multi_destinations(&packet[..offset], &mut sent)
+        .send_multi_destinations(&packet[..offset])
         .is_err()
     {
         return -1;
@@ -986,8 +984,7 @@ pub fn send_ipfix_flows(sp: &mut SendParameter, bi_flag: bool, version: u16) -> 
                     let seq = SEQUENCE.fetch_add(1, Ordering::Relaxed);
                     packet[12..16].copy_from_slice(&seq.to_be_bytes());
                 }
-                let mut sent = 0;
-                let _ = sp.target.send_multi_destinations(&packet, &mut sent);
+                let _ = sp.target.send_to_every_destination(&packet);
                 packet.clear();
                 let _ = export_build_flow_header(&mut packet, version, sp.param);
             }
@@ -1100,13 +1097,7 @@ pub fn send_ipfix_flows(sp: &mut SendParameter, bi_flag: bool, version: u16) -> 
             let seq = SEQUENCE.fetch_add(1, Ordering::Relaxed);
             packet[12..16].copy_from_slice(&seq.to_be_bytes());
         }
-
-        let mut sent = 0;
-        if sp
-            .target
-            .send_multi_destinations(&packet, &mut sent)
-            .is_err()
-        {
+        if sp.target.send_multi_destinations(&packet).is_err() {
             return -1;
         }
 

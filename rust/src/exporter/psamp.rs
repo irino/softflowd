@@ -105,9 +105,7 @@ pub fn send_psamp(
         let len = packet.len() as u16;
         packet[2] = (len >> 8) as u8;
         packet[3] = (len & 0xFF) as u8;
-
-        let mut sent = 0;
-        let _ = target.send_multi_destinations(&packet, &mut sent);
+        let _ = target.send_multi_destinations(&packet);
         packet.clear();
     }
 
@@ -161,9 +159,7 @@ pub fn send_psamp(
     let set_len = (packet.len() - set_start) as u16;
     packet[set_start + 2] = (set_len >> 8) as u8;
     packet[set_start + 3] = (set_len & 0xFF) as u8;
-
-    let mut sent = 0;
-    let _ = target.send_multi_destinations(&packet, &mut sent);
+    let _ = target.send_multi_destinations(&packet);
 
     PSAMP_SEQUENCE_NUMBER.fetch_add(1, Ordering::Relaxed);
 

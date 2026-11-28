@@ -1,6 +1,7 @@
 use crate::common::{Flow, FlowTrackParameters, TimeVal};
 use std::net::{TcpStream, UdpSocket};
 use std::os::unix::io::{AsRawFd, RawFd};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub mod export;
 pub mod export_common;
@@ -66,18 +67,33 @@ pub struct NetflowTarget {
     pub is_loadbalance: bool,
 }
 
+/// The number of export packets sent so far, as the `static` counter of
+/// `send_multi_destinations()` in `sender.c`: with `-l` it chooses the destination of the next
+/// packet, so it is one counter for the whole program, not one for each call.
+static PACKETS_SENT: AtomicU64 = AtomicU64::new(0);
+
 impl NetflowTarget {
-    pub fn send_multi_destinations(
-        &self,
-        packet: &[u8],
-        sent_counter: &mut u64,
-    ) -> std::io::Result<()> {
+    /// Sends the packet to every destination, or with `-l` to the next one in turn.
+    ///
+    /// Original: `send_multi_destinations()` in `sender.c`.
+    pub fn send_multi_destinations(&self, packet: &[u8]) -> std::io::Result<()> {
+        self.send_packet(packet, self.is_loadbalance)
+    }
+
+    /// Sends the packet to every destination also with `-l`: the template packet that C sends
+    /// alone (`export_common.c`, `send_multi_destinations()` with `is_loadbalance` 0).
+    pub fn send_to_every_destination(&self, packet: &[u8]) -> std::io::Result<()> {
+        self.send_packet(packet, false)
+    }
+
+    fn send_packet(&self, packet: &[u8], loadbalance: bool) -> std::io::Result<()> {
         if self.destinations.is_empty() {
             return Ok(());
         }
 
-        if self.is_loadbalance {
-            let idx = (*sent_counter % self.destinations.len() as u64) as usize;
+        if loadbalance {
+            let sent = PACKETS_SENT.load(Ordering::Relaxed);
+            let idx = (sent % self.destinations.len() as u64) as usize;
             self.destinations[idx].socket.send(packet)?;
         } else {
             for dest in &self.destinations {
@@ -85,7 +101,7 @@ impl NetflowTarget {
                 let _ = dest.socket.send(packet);
             }
         }
-        *sent_counter += 1;
+        PACKETS_SENT.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
 }
