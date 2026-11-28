@@ -170,6 +170,7 @@ pub struct RsoftflowdArgs {
         value_name = "protocol",
         default_value = "udp",
         value_parser = ["udp", "tcp", "sctp"],
+        ignore_case = true,
         help = "Specify transport layer protocol for exporting packets"
     )]
     pub transport_protocol: String,

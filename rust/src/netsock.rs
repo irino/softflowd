@@ -1,6 +1,7 @@
 use crate::exporter::{Destination, ExportSocket, NetflowTarget};
 use crate::opts::RsoftflowdArgs;
-use std::net::{ToSocketAddrs, UdpSocket};
+use socket2::{Domain, Protocol, Socket, Type};
+use std::net::{SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
 
 /// Create the export targets and sockets.
 ///
@@ -49,53 +50,16 @@ pub fn setup_export_targets(args: &RsoftflowdArgs, targets: &mut NetflowTarget, 
                 match addr_str.to_socket_addrs() {
                     Ok(mut addrs) => {
                         if let Some(socket_addr) = addrs.next() {
-                            let proto = args.transport_protocol.to_lowercase();
-                            let socket = match proto.as_str() {
-                                "tcp" => match std::net::TcpStream::connect(socket_addr) {
-                                    Ok(s) => ExportSocket::Tcp(s),
-                                    Err(e) => {
-                                        log::error!(
-                                            "Failed to connect to TCP collector {}: {}",
-                                            socket_addr,
-                                            e
-                                        );
-                                        std::process::exit(1);
-                                    }
-                                },
-                                _ => {
-                                    // Default UDP
-                                    let s = std::net::UdpSocket::bind("0.0.0.0:0")
-                                        .expect("Failed to bind UDP socket");
-                                    if let Some(hl) = args.hoplimit {
-                                        let _ = s.set_ttl(hl as u32);
-                                    }
-                                    if let Err(e) = s.connect(socket_addr) {
-                                        log::error!(
-                                            "Failed to connect UDP collector {}: {}",
-                                            socket_addr,
-                                            e
-                                        );
-                                        std::process::exit(1);
-                                    }
-
-                                    // Bind to specific device if requested (Linux only)
-                                    #[cfg(target_os = "linux")]
-                                    if let Some(ref send_if) = args.send_interface
-                                        && let Err(e) = nix::sys::socket::setsockopt(
-                                            &s,
-                                            nix::sys::socket::sockopt::BindToDevice,
-                                            &std::ffi::OsString::from(send_if),
-                                        )
-                                    {
-                                        log::error!(
-                                            "Failed to bind to interface {}: {}",
-                                            send_if,
-                                            e
-                                        );
-                                        std::process::exit(1);
-                                    }
-
-                                    ExportSocket::Udp(s)
+                            let socket = match connsock(
+                                socket_addr,
+                                &args.transport_protocol,
+                                args.hoplimit,
+                                args.send_interface.as_deref(),
+                            ) {
+                                Ok(socket) => socket,
+                                Err(message) => {
+                                    eprintln!("{message}");
+                                    std::process::exit(1);
                                 }
                             };
                             targets.destinations.push(Destination {
@@ -114,6 +78,84 @@ pub fn setup_export_targets(args: &RsoftflowdArgs, targets: &mut NetflowTarget, 
     }
 }
 
+/// The text of an error as `strerror()` gives it, without "(os error N)".
+fn error_text(e: &std::io::Error) -> String {
+    let text = e.to_string();
+    text.split(" (os error").next().unwrap_or(&text).to_string()
+}
+
+/// Creates the socket to one collector and connects it: UDP, TCP or SCTP (`-P`), to an IPv4 or
+/// an IPv6 address.  An error is the text that C writes before it exits with 1.
+///
+/// Original: netsock.c (`connsock()`).  The order is the one of C: `socket()`, `connect()`, then
+/// the TTL (`-L`).  A multicast destination gets the TTL 1 without `-L`.
+fn connsock(
+    addr: SocketAddr,
+    protocol: &str,
+    hoplimit: Option<i32>,
+    send_interface: Option<&str>,
+) -> Result<ExportSocket, String> {
+    let (ty, proto) = match protocol.to_lowercase().as_str() {
+        "tcp" => (Type::STREAM, Protocol::TCP),
+        "sctp" => (Type::STREAM, Protocol::from(libc::IPPROTO_SCTP)),
+        _ => (Type::DGRAM, Protocol::UDP),
+    };
+    let socket = Socket::new(Domain::for_address(addr), ty, Some(proto))
+        .map_err(|e| format!("socket() error: {}", error_text(&e)))?;
+
+    // Bind to a specific device if requested (Linux only)
+    #[cfg(target_os = "linux")]
+    if proto == Protocol::UDP
+        && let Some(send_if) = send_interface
+        && let Err(e) = socket.bind_device(Some(send_if.as_bytes()))
+    {
+        return Err(format!("Failed to bind to interface {send_if}: {e}"));
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = send_interface;
+
+    socket
+        .connect(&addr.into())
+        .map_err(|e| format!("connect() error: {}", error_text(&e)))?;
+
+    // -L also sets the TTL (hop limit) to a unicast host; the kernel refuses 0 there, which is no
+    // error.  A multicast destination gets 1 without -L.
+    let multicast = match addr {
+        SocketAddr::V4(a) => {
+            if let Some(hl) = hoplimit {
+                let _ = socket.set_ttl_v4(hl as u32);
+            }
+            a.ip().is_multicast()
+        }
+        SocketAddr::V6(a) => {
+            if let Some(hl) = hoplimit {
+                let _ = socket.set_unicast_hops_v6(hl as u32);
+            }
+            a.ip().is_multicast()
+        }
+    };
+    let hoplimit = hoplimit.or(if multicast { Some(1) } else { None });
+    if let Some(hl) = hoplimit {
+        let (name, result) = match addr {
+            SocketAddr::V4(_) => ("IP_MULTICAST_TTL", socket.set_multicast_ttl_v4(hl as u32)),
+            SocketAddr::V6(_) => (
+                "IPV6_MULTICAST_HOPS",
+                socket.set_multicast_hops_v6(hl as u32),
+            ),
+        };
+        if let Err(e) = result {
+            return Err(format!("setsockopt({name}, {hl}): {}", error_text(&e)));
+        }
+    }
+
+    Ok(if ty == Type::DGRAM {
+        ExportSocket::Udp(UdpSocket::from(socket))
+    } else {
+        // SCTP (one-to-one style) is a stream socket as TCP is, and a send() keeps the message.
+        ExportSocket::Tcp(TcpStream::from(socket))
+    })
+}
+
 /// Creates the UDP socket that receives PSAMP (`-R`), bound to a port on all IPv4 addresses.
 ///
 /// As C does, a failure is written and the program exits with 1.
@@ -128,6 +170,62 @@ pub fn recvsock(port: u16) -> UdpSocket {
             let text = text.split(" (os error").next().unwrap_or(&text);
             eprintln!("bind to UDP port {port} failed: {text}");
             std::process::exit(1);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    // C: `./softflowd -r FILE -n 127.0.0.1:PORT -P tcp` writes "connect() error: Connection
+    // refused" and exits with 1 when nothing listens; the same text here.
+    #[test]
+    fn connsock_tcp_connects_and_a_refusal_has_the_text_of_c() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        assert!(matches!(
+            connsock(addr, "TCP", None, None),
+            Ok(ExportSocket::Tcp(_))
+        ));
+        drop(listener);
+        match connsock(addr, "tcp", None, None) {
+            Err(message) => assert_eq!(message, "connect() error: Connection refused"),
+            Ok(_) => panic!("a closed port was connected"),
+        }
+    }
+
+    #[test]
+    fn connsock_udp_needs_no_listener() {
+        let addr: SocketAddr = "127.0.0.1:9".parse().unwrap();
+        assert!(matches!(
+            connsock(addr, "udp", Some(7), None),
+            Ok(ExportSocket::Udp(_))
+        ));
+    }
+
+    // C: `-P sctp` is a stream socket of the protocol 132; without SCTP in the kernel C writes
+    // "socket() error: Protocol not supported" and exits with 1. It is never UDP.
+    #[test]
+    fn connsock_sctp_is_never_udp() {
+        let addr: SocketAddr = "127.0.0.1:9".parse().unwrap();
+        match connsock(addr, "sctp", None, None) {
+            Ok(socket) => assert!(matches!(socket, ExportSocket::Tcp(_))),
+            Err(message) => assert!(
+                message.starts_with("socket() error: ") || message.starts_with("connect() error: "),
+                "{message}"
+            ),
+        }
+    }
+
+    // C: an IPv6 destination is an IPv6 socket (the machine may have no IPv6: "socket() error").
+    #[test]
+    fn connsock_ipv6_makes_an_ipv6_socket() {
+        let addr: SocketAddr = "[::1]:9".parse().unwrap();
+        match connsock(addr, "udp", None, None) {
+            Ok(socket) => assert!(matches!(socket, ExportSocket::Udp(_))),
+            Err(message) => assert!(message.starts_with("socket() error: "), "{message}"),
         }
     }
 }
