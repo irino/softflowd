@@ -897,8 +897,10 @@ PARITY_DESTINATION_LISTS = [
     "[::1]:9", "[::1]:9,127.0.0.1:9", "239.1.1.1:9",
 ]
 
-# -P: strcasecmp() in C. "sctp" is not here: softflowd+ falls back to UDP when it fails (D56).
-PARITY_EXPORT_PROTOCOLS = ["udp", "UDP", "tcp", "Tcp", "TCP", "icmp", "", "tcp ", "ud", "--"]
+# -P: strcasecmp() in C. Without SCTP in the kernel "sctp" is "socket() error: Protocol not
+# supported" and exit 1 in all three; with it, the connection to port 9 is refused.
+PARITY_EXPORT_PROTOCOLS = ["udp", "UDP", "tcp", "Tcp", "TCP", "sctp", "SCTP", "Sctp", "icmp", "",
+                           "tcp ", "ud", "--"]
 
 
 def _parity_udp_sinks(count: int) -> List[socket.socket]:
