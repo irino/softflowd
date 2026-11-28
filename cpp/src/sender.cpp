@@ -105,27 +105,11 @@ ExportPipeline::ExportPipeline (const DaemonConfig &config, softflowd_cpp::TimeP
   for (const auto &[host, port] : format_ == ExportFormat::Ntopng
                                     ? decltype (config.destinations){}
                                     : config.destinations) {
-    try {
-      destinations_.add (softflowd_cpp::ExportDestination (
-        host, port, transport_kind, config.ttl,
-        config.source_address, config.send_interface));
-    } catch (const softflowd_cpp::ExportError &e) {
-      if (config.transport == TransportProtocol::Sctp) {
-        // Original: -P sctp. SCTP support depends on kernel
-        // module availability, which isn't guaranteed, so a
-        // failure here falls back to UDP rather than
-        // preventing the daemon from starting at all.
-        std::fprintf (stderr,
-                      "warning: SCTP export to '%s:%s' failed "
-                      "(%s); falling back to udp\n",
-                      host.c_str(), port.c_str(), e.what());
-        destinations_.add (softflowd_cpp::ExportDestination (
-          host, port, softflowd_cpp::TransportKind::Udp, config.ttl,
-          config.source_address, config.send_interface));
-      } else {
-        throw;
-      }
-    }
+    // Original: connsock (). With -P sctp, too, a socket or connection that
+    // fails is an error, as with tcp (C does not fall back to UDP).
+    destinations_.add (softflowd_cpp::ExportDestination (
+      host, port, transport_kind, config.ttl, config.source_address,
+      config.send_interface));
   }
   load_balance_ = config.load_balance;
 
