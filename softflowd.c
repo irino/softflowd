@@ -57,6 +57,7 @@
 #include "log.h"
 #include "netflow.h"
 #include "psamp.h"
+#include "export_common.h"
 #include "treetype.h"
 #include "globals.h"
 #include "capture.h"
@@ -304,6 +305,8 @@ main (int argc, char **argv) {
   }
   flowtrack.param.option.meteringProcessId = getpid();
   flowtrack.param.boot_time_reinit = cfg.boot_time_reinit_sec;
+  if (cfg.max_packet_size != 0)
+    ipfix_set_max_packet_size (cfg.max_packet_size);
 
   /* Main processing loop */
   gettimeofday (&flowtrack.param.system_boot_time, NULL);

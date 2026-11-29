@@ -25,7 +25,8 @@ if_ndx*:\]*interface* \] \[**-m ***max_flows*\] \[**-F ***mode*\]
 \[**-A ***time_format*\] \[**-s ***sampling_rate*\]
 \[**-C ***capture_length*\] \[**-R ***receive_port*\]
 \[**-S ***send_interface_name*\] \[**-x ***number_of_mpls_labels*\]
-\[**-e ***exporter_ip_address*\] \[bpf_expression\]
+\[**\--max-packet-size ***bytes*\] \[**-e ***exporter_ip_address*\]
+\[bpf_expression\]
 
 **DESCRIPTION**
 
@@ -189,6 +190,14 @@ Specify the number of MPLS labels to export with each flow record. The
 value must be between 1 and 10. MPLS label export is available for
 NetFlow v9 and IPFIX and is not used for NetFlow v1 and v5. By default
 no MPLS labels are exported.
+
+**\--max-packet-size** *bytes*
+
+Set the largest size of an IPFIX or NetFlow v9 packet, from 1024 to 65507
+octets. The default is 1428. Lower it so that the packets are not
+fragmented on a path with a small MTU: the size is the payload of the UDP
+datagram, so use the MTU minus 28 octets for IPv4 and minus 48 octets for
+IPv6. It is not used for NetFlow v1 and v5.
 
 **-h**, **\--help**
 

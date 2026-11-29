@@ -198,6 +198,22 @@ export_build_flow_header (u_char *packet, u_int16_t version,
  */
 static int ipfix_pkts_until_template = -1;
 
+/** Largest size in octets of an IPFIX or NetFlow v9 packet (--max-packet-size). */
+static u_int ipfix_max_packet_size = IPFIX_SOFTFLOWD_MAX_PACKET_SIZE;
+
+/**
+ * @brief Set the largest size of an IPFIX or NetFlow v9 packet.
+ *
+ * Call it before the first export.
+ *
+ * @param size Size in octets, from IPFIX_SOFTFLOWD_MIN_PACKET_SIZE to
+ * IPFIX_SOFTFLOWD_LIMIT_PACKET_SIZE.
+ */
+void
+ipfix_set_max_packet_size (u_int size) {
+  ipfix_max_packet_size = size;
+}
+
 /**
  * @brief Request that the templates be sent again with the next export packet.
  */
@@ -249,7 +265,7 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
   int8_t icmp_flag, last_icmp_flag;
   int r;
   u_int records = 0;
-  u_char packet[IPFIX_SOFTFLOWD_MAX_PACKET_SIZE];
+  u_char packet[ipfix_max_packet_size];
   u_int64_t *flows_exported = &param->flows_exported;
   u_int64_t *records_sent = &param->records_sent;
   static u_int sequence = 1;

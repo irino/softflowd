@@ -62,10 +62,18 @@
 #define IPFIX_DEFAULT_TEMPLATE_INTERVAL 16
 
 /**
- * Largest size in octets of an IPFIX or NetFlow v9 packet that softflowd
- * builds.
+ * Default of the largest size in octets of an IPFIX or NetFlow v9 packet that
+ * softflowd builds. --max-packet-size changes it at run time.
  */
 #define IPFIX_SOFTFLOWD_MAX_PACKET_SIZE 1428
+/**
+ * Smallest value of --max-packet-size: the templates, the option record and a
+ * flow record of the largest template must fit in a packet. The largest
+ * template packet seen in the tests is 644 octets.
+ */
+#define IPFIX_SOFTFLOWD_MIN_PACKET_SIZE 1024
+/** Largest value of --max-packet-size: the largest UDP payload over IPv4. */
+#define IPFIX_SOFTFLOWD_LIMIT_PACKET_SIZE 65507
 
 /** @brief A time as a 64-bit NTP timestamp. */
 struct ntp_time_t {
@@ -76,6 +84,9 @@ struct ntp_time_t {
 /* Force a resend of the flow template. */
 void
 ipfix_resend_template (void);
+/* Set the largest size of an IPFIX or NetFlow v9 packet (--max-packet-size). */
+void
+ipfix_set_max_packet_size (u_int size);
 int
 ipfix_init_fields (struct IPFIX_FIELD_SPECIFIER *dst, u_int *index,
                    const struct IPFIX_FIELD_SPECIFIER *src,

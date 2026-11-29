@@ -57,6 +57,7 @@
 .Op Fl R Ar receive_port
 .Op Fl S Ar send_interface_name
 .Op Fl x Ar number_of_mpls_labels
+.Op Fl \-max-packet-size Ar bytes
 .Op Fl e Ar exporter_ip_address
 .Op bpf_expression
 .Sh DESCRIPTION
@@ -275,6 +276,14 @@ The value must be between 1 and 10.
 MPLS label export is available for NetFlow v9 and IPFIX
 and is not used for NetFlow v1 and v5.
 By default no MPLS labels are exported.
+.It Fl \-max-packet-size Ar bytes
+Set the largest size of an IPFIX or NetFlow v9 packet, from 1024 to 65507
+octets.
+The default is 1428.
+Lower it so that the packets are not fragmented on a path with a small MTU:
+the size is the payload of the UDP datagram, so use the MTU minus 28 octets
+for IPv4 and minus 48 octets for IPv6.
+It is not used for NetFlow v1 and v5.
 .It Fl h , Fl \-help
 Display command-line usage information.
 .It Fl L Ar hoplimit , Fl \-hoplimit Ar hoplimit

@@ -33,6 +33,7 @@
 #include "softflowd.h"
 #include "options.h"
 #include "convtime.h"
+#include "export_common.h"
 #include "globals.h"
 #include "ipfix.h"
 #include "log.h"
@@ -41,6 +42,9 @@
 #include <ctype.h>
 #include <getopt.h>
 #include <stdarg.h> /* va_start and va_end for die_usage() */
+
+/** The value that getopt_long () returns for --max-packet-size, which has no short option. */
+#define OPT_MAX_PACKET_SIZE 256
 
 /**
  * @brief Join command line arguments into one space-separated string.
@@ -161,6 +165,10 @@ usage (void) {
 #endif /* LINUX */
     "  -x, --mpls-labels labels\n"
     "                          Specify number of MPLS labels (1 to 10)\n"
+    "  --max-packet-size bytes\n"
+    "                          Largest size of an IPFIX and NetFlow v9 packet, "
+    "from 1024 to 65507\n"
+    "                          (default: 1428)\n"
     "  -I, --reinit-interval seconds\n"
     "                          Specify seconds for reinitialize boot time\n"
     "  -g, --gauge-cpu-clock   Gauge cpu clock (total and export) for "
@@ -530,6 +538,7 @@ parse_command_line (int argc, char **argv, struct DAEMON_CONFIG *cfg,
     {"track", required_argument, NULL, 'T'},
     {"netflow-version", required_argument, NULL, 'v'},
     {"mpls-labels", required_argument, NULL, 'x'},
+    {"max-packet-size", required_argument, NULL, OPT_MAX_PACKET_SIZE},
     {NULL, 0, NULL, 0}};
 
   memset (cfg, '\0', sizeof (*cfg));
@@ -838,6 +847,15 @@ parse_command_line (int argc, char **argv, struct DAEMON_CONFIG *cfg,
           die_usage ("Invalid number of MPLS label (1 to 10)\n\n");
         }
         flowtrack->param.max_num_label = (u_int8_t) num_label;
+      } break;
+      case OPT_MAX_PACKET_SIZE: {
+        long long max_packet_size;
+        if (parse_int_arg (optarg, 0, IPFIX_SOFTFLOWD_MIN_PACKET_SIZE,
+                           IPFIX_SOFTFLOWD_LIMIT_PACKET_SIZE,
+                           &max_packet_size) != 0) {
+          die_usage ("Invalid maximum packet size\n\n");
+        }
+        cfg->max_packet_size = (u_int) max_packet_size;
       } break;
       default:
         die_usage ("Invalid commandline option.\n");
