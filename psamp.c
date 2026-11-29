@@ -38,14 +38,15 @@
 /** Size of the fixed-size fields that precede the frame section. */
 #define PSAMP_FIXED_FIELDS_SIZE (sizeof (u_int64_t) + sizeof (struct ntp_time_t) + sizeof (u_int16_t))
 /** Size of the frame section: what is left of a packet after the headers and the fixed-size fields. */
-#define PSAMP_DATALINKFRAME_SIZE (IPFIX_SOFTFLOWD_MAX_PACKET_SIZE - sizeof (struct IPFIX_HEADER) - sizeof (struct IPFIX_SET_HEADER) - PSAMP_FIXED_FIELDS_SIZE)
+#define PSAMP_DATALINKFRAME_SIZE (ipfix_get_max_packet_size() - sizeof (struct IPFIX_HEADER) - sizeof (struct IPFIX_SET_HEADER) - PSAMP_FIXED_FIELDS_SIZE)
 
-/** Fields of the PSAMP data record: sequence id, observation time, exported octets and the frame section. */
-static const struct IPFIX_FIELD_SPECIFIER field_psamp[] = {
+/** Fields of the PSAMP data record: sequence id, observation time, exported octets and the frame section.
+ * The length of the frame section is set by psamp_init_template (). */
+static struct IPFIX_FIELD_SPECIFIER field_psamp[] = {
   {PSAMP_selectionSequenceId, sizeof (u_int64_t)},
   {PSAMP_observationTimeMicroseconds, sizeof (struct ntp_time_t)},
   {PSAMP_sectionExportedOctets, sizeof (u_int16_t)},
-  {PSAMP_dataLinkFrameSection, PSAMP_DATALINKFRAME_SIZE}};
+  {PSAMP_dataLinkFrameSection, 0}};
 
 /** Number of the fields of the PSAMP data record. */
 #define PSAMP_SOFTFLOWD_TEMPLATE_NRECORDS (sizeof (field_psamp) / sizeof (field_psamp[0]))
@@ -71,6 +72,7 @@ static void
 psamp_init_template (struct PSAMP_SOFTFLOWD_TEMPLATE *template_p) {
   u_int index = 0;
   memset (template_p, 0, sizeof (*template_p));
+  field_psamp[PSAMP_SOFTFLOWD_TEMPLATE_NRECORDS - 1].length = PSAMP_DATALINKFRAME_SIZE;
   template_p->h.c.set_id = htons (IPFIX_TEMPLATE_SET_ID);
   template_p->h.c.length = htons (sizeof (struct PSAMP_SOFTFLOWD_TEMPLATE));
   template_p->h.r.template_id = htons (PSAMP_SOFTFLOWD_TEMPLATE_ID);
@@ -97,7 +99,8 @@ int
 send_psamp (const u_char *pkt, int caplen, struct timeval tv,
             struct NETFLOW_TARGET *target, uint64_t total_packets,
             int adjust_time) {
-  u_char packet[IPFIX_SOFTFLOWD_MAX_PACKET_SIZE];
+  const u_int max_size = ipfix_get_max_packet_size();
+  u_char packet[max_size];
   struct IPFIX_HEADER *ipfix = (struct IPFIX_HEADER *) packet;
   struct IPFIX_SET_HEADER *dh;
   u_int64_t sequenceId;
@@ -129,7 +132,7 @@ send_psamp (const u_char *pkt, int caplen, struct timeval tv,
   dh = (struct IPFIX_SET_HEADER *) &packet[offset];
   dh->set_id = htons (PSAMP_SOFTFLOWD_TEMPLATE_ID);
   dh->length =
-    htons (IPFIX_SOFTFLOWD_MAX_PACKET_SIZE - sizeof (struct IPFIX_HEADER));
+    htons (max_size - sizeof (struct IPFIX_HEADER));
   offset += sizeof (struct IPFIX_SET_HEADER);
 
   /* The fields are not naturally aligned in the packet buffer. */
@@ -148,11 +151,11 @@ send_psamp (const u_char *pkt, int caplen, struct timeval tv,
   offset += sizeof (exportedOctets);
 
   memcpy (&packet[offset], pkt, copysize);
-  memset (&packet[offset + copysize], 0, IPFIX_SOFTFLOWD_MAX_PACKET_SIZE - offset - copysize);
-  ipfix->length = htons (IPFIX_SOFTFLOWD_MAX_PACKET_SIZE);
+  memset (&packet[offset + copysize], 0, max_size - offset - copysize);
+  ipfix->length = htons (max_size);
   if (send_multi_destinations (target->num_destinations, target->destinations,
                                target->is_loadbalance,
-                               packet, IPFIX_SOFTFLOWD_MAX_PACKET_SIZE, 0) < 0)
+                               packet, max_size, 0) < 0)
     return (-1);
   psamp_pkts_until_template--;
   psamp_sequence_number++;
@@ -170,7 +173,7 @@ send_psamp (const u_char *pkt, int caplen, struct timeval tv,
  */
 int
 recv_psamp (int rsock, struct CB_CTXT *cb_ctxt) {
-  char buf[IPFIX_SOFTFLOWD_MAX_PACKET_SIZE];
+  char buf[ipfix_get_max_packet_size()];
   struct IPFIX_HEADER *ipfix = (struct IPFIX_HEADER *) buf;
   struct ntp_time_t ntptime;
   struct timeval tv;

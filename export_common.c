@@ -198,7 +198,7 @@ export_build_flow_header (u_char *packet, u_int16_t version,
  */
 static int ipfix_pkts_until_template = -1;
 
-/** Largest size in octets of an IPFIX or NetFlow v9 packet (--max-packet-size). */
+/** Largest size in octets of an IPFIX, NetFlow v9 or PSAMP packet (--max-packet-size). */
 static u_int ipfix_max_packet_size = IPFIX_SOFTFLOWD_MAX_PACKET_SIZE;
 
 /**
@@ -212,6 +212,16 @@ static u_int ipfix_max_packet_size = IPFIX_SOFTFLOWD_MAX_PACKET_SIZE;
 void
 ipfix_set_max_packet_size (u_int size) {
   ipfix_max_packet_size = size;
+}
+
+/**
+ * @brief Get the largest size of an IPFIX, NetFlow v9 or PSAMP packet.
+ *
+ * @return Size in octets.
+ */
+u_int
+ipfix_get_max_packet_size (void) {
+  return ipfix_max_packet_size;
 }
 
 /**

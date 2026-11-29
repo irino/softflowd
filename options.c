@@ -166,7 +166,7 @@ usage (void) {
     "  -x, --mpls-labels labels\n"
     "                          Specify number of MPLS labels (1 to 10)\n"
     "  --max-packet-size bytes\n"
-    "                          Largest size of an IPFIX and NetFlow v9 packet, "
+    "                          Largest size of an IPFIX, NetFlow v9 and PSAMP packet, "
     "from 1024 to 65507\n"
     "                          (default: 1428)\n"
     "  -I, --reinit-interval seconds\n"

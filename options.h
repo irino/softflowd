@@ -59,7 +59,7 @@ struct DAEMON_CONFIG {
   int user_ifindex_flag;         /**< -i gave the interface index */
   int use_promisc;               /**< 0 with -N: no promiscuous mode */
   long int boot_time_reinit_sec; /**< -I: the interval at which the boot time is reset, in seconds */
-  u_int max_packet_size;         /**< --max-packet-size: the largest IPFIX and NetFlow v9 packet; 0 for the default */
+  u_int max_packet_size;         /**< --max-packet-size: the largest IPFIX, NetFlow v9 and PSAMP packet; 0 for the default */
 #ifdef LINUX
   char *send_ifname; /**< -S: the interface to send the export packets from */
 #endif               /* LINUX */

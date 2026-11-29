@@ -62,7 +62,7 @@
 #define IPFIX_DEFAULT_TEMPLATE_INTERVAL 16
 
 /**
- * Default of the largest size in octets of an IPFIX or NetFlow v9 packet that
+ * Default of the largest size in octets of an IPFIX, NetFlow v9 or PSAMP packet that
  * softflowd builds. --max-packet-size changes it at run time.
  */
 #define IPFIX_SOFTFLOWD_MAX_PACKET_SIZE 1428
@@ -84,9 +84,12 @@ struct ntp_time_t {
 /* Force a resend of the flow template. */
 void
 ipfix_resend_template (void);
-/* Set the largest size of an IPFIX or NetFlow v9 packet (--max-packet-size). */
+/* Set the largest size of an IPFIX, NetFlow v9 or PSAMP packet (--max-packet-size). */
 void
 ipfix_set_max_packet_size (u_int size);
+/* Get the largest size of an IPFIX, NetFlow v9 or PSAMP packet. */
+u_int
+ipfix_get_max_packet_size (void);
 int
 ipfix_init_fields (struct IPFIX_FIELD_SPECIFIER *dst, u_int *index,
                    const struct IPFIX_FIELD_SPECIFIER *src,
