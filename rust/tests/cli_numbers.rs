@@ -57,9 +57,9 @@ fn test_d34_a_number_with_anything_but_digits_is_refused() {
             "Invalid number of MPLS label (1 to 10)\n\n",
         ),
         (
-            "--max-packet-size",
+            "--max-l4-payload-size",
             &["5x", "abc", "1023", "65508", "-1", ""],
-            "Invalid maximum packet size\n\n",
+            "Invalid maximum L4 payload size\n\n",
         ),
         ("-s", &["3x", "abc", "-1", ""], "Invalid sampling rate\n\n"),
         (
@@ -119,8 +119,8 @@ fn test_d34_a_plus_sign_zeros_and_the_units_are_taken() {
         ("-L", "+5"),
         ("-L", "-0"),
         ("-x", "03"),
-        ("--max-packet-size", "1024"),
-        ("--max-packet-size", "+65507"),
+        ("--max-l4-payload-size", "1024"),
+        ("--max-l4-payload-size", "+65507"),
         ("-B", "+5"),
         ("-C", "+5"),
         ("-R", "0"),

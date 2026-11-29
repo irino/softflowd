@@ -282,7 +282,7 @@ Options implemented with the same meaning and syntax as the original:
 | `-N` | Don't set promiscuous mode |
 | `-l` | Load-balance across multiple `-n` destinations (round-robin per packet) |
 | `-L hoplimit` | TTL/hop limit on exported packets |
-| `--max-packet-size bytes` | Largest IPFIX, NetFlow v9 or PSAMP packet, 1024 to 65507 (default 1428) |
+| `--max-l4-payload-size bytes` | Largest L4 payload size of an IPFIX, NetFlow v9 or PSAMP packet, 1024 to 65507 (default 1428) |
 | `-e exporter_ip_address` | Source address for export packets |
 | `-S send_interface_name` | Outgoing interface (`SO_BINDTODEVICE`) |
 | `-p pidfile` / `-c ctlsock` | Pidfile / control socket paths |

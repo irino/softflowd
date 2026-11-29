@@ -6,7 +6,7 @@ use std::net::UdpSocket;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// IPFIX_SOFTFLOWD_MAX_PACKET_SIZE: the size of a PSAMP message of softflowd.
+/// IPFIX_SOFTFLOWD_MAX_L4_PAYLOAD_SIZE: the size of a PSAMP message of softflowd.
 const MESSAGE_SIZE: usize = 1428;
 
 fn free_udp_port() -> u16 {

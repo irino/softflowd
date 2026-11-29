@@ -38,7 +38,7 @@
 /** Size of the fixed-size fields that precede the frame section. */
 #define PSAMP_FIXED_FIELDS_SIZE (sizeof (u_int64_t) + sizeof (struct ntp_time_t) + sizeof (u_int16_t))
 /** Size of the frame section: what is left of a packet after the headers and the fixed-size fields. */
-#define PSAMP_DATALINKFRAME_SIZE (ipfix_get_max_packet_size() - sizeof (struct IPFIX_HEADER) - sizeof (struct IPFIX_SET_HEADER) - PSAMP_FIXED_FIELDS_SIZE)
+#define PSAMP_DATALINKFRAME_SIZE (ipfix_get_max_l4_payload_size() - sizeof (struct IPFIX_HEADER) - sizeof (struct IPFIX_SET_HEADER) - PSAMP_FIXED_FIELDS_SIZE)
 
 /** Fields of the PSAMP data record: sequence id, observation time, exported octets and the frame section.
  * The length of the frame section is set by psamp_init_template (). */
@@ -99,7 +99,7 @@ int
 send_psamp (const u_char *pkt, int caplen, struct timeval tv,
             struct NETFLOW_TARGET *target, uint64_t total_packets,
             int adjust_time) {
-  const u_int max_size = ipfix_get_max_packet_size();
+  const u_int max_size = ipfix_get_max_l4_payload_size();
   u_char packet[max_size];
   struct IPFIX_HEADER *ipfix = (struct IPFIX_HEADER *) packet;
   struct IPFIX_SET_HEADER *dh;
@@ -173,7 +173,7 @@ send_psamp (const u_char *pkt, int caplen, struct timeval tv,
  */
 int
 recv_psamp (int rsock, struct CB_CTXT *cb_ctxt) {
-  char buf[ipfix_get_max_packet_size()];
+  char buf[ipfix_get_max_l4_payload_size()];
   struct IPFIX_HEADER *ipfix = (struct IPFIX_HEADER *) buf;
   struct ntp_time_t ntptime;
   struct timeval tv;

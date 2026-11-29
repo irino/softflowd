@@ -198,30 +198,30 @@ export_build_flow_header (u_char *packet, u_int16_t version,
  */
 static int ipfix_pkts_until_template = -1;
 
-/** Largest size in octets of an IPFIX, NetFlow v9 or PSAMP packet (--max-packet-size). */
-static u_int ipfix_max_packet_size = IPFIX_SOFTFLOWD_MAX_PACKET_SIZE;
+/** Largest L4 payload size in octets of an IPFIX, NetFlow v9 or PSAMP packet (--max-l4-payload-size). */
+static u_int ipfix_max_l4_payload_size = IPFIX_SOFTFLOWD_MAX_L4_PAYLOAD_SIZE;
 
 /**
  * @brief Set the largest size of an IPFIX or NetFlow v9 packet.
  *
  * Call it before the first export.
  *
- * @param size Size in octets, from IPFIX_SOFTFLOWD_MIN_PACKET_SIZE to
- * IPFIX_SOFTFLOWD_LIMIT_PACKET_SIZE.
+ * @param size Size in octets, from IPFIX_SOFTFLOWD_MIN_L4_PAYLOAD_SIZE to
+ * IPFIX_SOFTFLOWD_LIMIT_L4_PAYLOAD_SIZE.
  */
 void
-ipfix_set_max_packet_size (u_int size) {
-  ipfix_max_packet_size = size;
+ipfix_set_max_l4_payload_size (u_int size) {
+  ipfix_max_l4_payload_size = size;
 }
 
 /**
- * @brief Get the largest size of an IPFIX, NetFlow v9 or PSAMP packet.
+ * @brief Get the largest L4 payload size of an IPFIX, NetFlow v9 or PSAMP packet.
  *
  * @return Size in octets.
  */
 u_int
-ipfix_get_max_packet_size (void) {
-  return ipfix_max_packet_size;
+ipfix_get_max_l4_payload_size (void) {
+  return ipfix_max_l4_payload_size;
 }
 
 /**
@@ -275,7 +275,7 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
   int8_t icmp_flag, last_icmp_flag;
   int r;
   u_int records = 0;
-  u_char packet[ipfix_max_packet_size];
+  u_char packet[ipfix_max_l4_payload_size];
   u_int64_t *flows_exported = &param->flows_exported;
   u_int64_t *records_sent = &param->records_sent;
   static u_int sequence = 1;

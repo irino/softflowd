@@ -1,4 +1,4 @@
-//! `--max-packet-size`: the largest size of an IPFIX, NetFlow v9 or PSAMP packet.
+//! `--max-l4-payload-size`: the largest L4 payload size of an IPFIX, NetFlow v9 or PSAMP packet.
 //!
 //! This is a test binary of its own on purpose: the size is a process-wide setting, as in C.
 
@@ -10,9 +10,9 @@ use std::time::Duration;
 
 use rsoftflowd::common::{FlowTrackParameters, TimeVal};
 use rsoftflowd::exporter::export_common::{
-    IPFIX_SOFTFLOWD_LIMIT_PACKET_SIZE, IPFIX_SOFTFLOWD_MAX_PACKET_SIZE,
-    IPFIX_SOFTFLOWD_MIN_PACKET_SIZE, ipfix_get_max_packet_size, ipfix_set_max_packet_size,
-    set_pkts_until_template,
+    IPFIX_SOFTFLOWD_LIMIT_L4_PAYLOAD_SIZE, IPFIX_SOFTFLOWD_MAX_L4_PAYLOAD_SIZE,
+    IPFIX_SOFTFLOWD_MIN_L4_PAYLOAD_SIZE, ipfix_get_max_l4_payload_size,
+    ipfix_set_max_l4_payload_size, set_pkts_until_template,
 };
 use rsoftflowd::exporter::psamp::{psamp_datalinkframe_size, reset_psamp_state, send_psamp};
 use rsoftflowd::exporter::{Destination, ExportSocket, NetflowTarget, SendParameter, send_flows};
@@ -91,10 +91,10 @@ fn export_flows(version: u32) -> Vec<Vec<u8>> {
 #[test]
 fn test_the_default_is_1428_and_the_limits_are_those_of_c() {
     let _guard = TEST_LOCK.lock().unwrap();
-    assert_eq!(IPFIX_SOFTFLOWD_MAX_PACKET_SIZE, 1428);
-    assert_eq!(ipfix_get_max_packet_size(), 1428);
-    assert_eq!(IPFIX_SOFTFLOWD_MIN_PACKET_SIZE, 1024);
-    assert_eq!(IPFIX_SOFTFLOWD_LIMIT_PACKET_SIZE, 65507);
+    assert_eq!(IPFIX_SOFTFLOWD_MAX_L4_PAYLOAD_SIZE, 1428);
+    assert_eq!(ipfix_get_max_l4_payload_size(), 1428);
+    assert_eq!(IPFIX_SOFTFLOWD_MIN_L4_PAYLOAD_SIZE, 1024);
+    assert_eq!(IPFIX_SOFTFLOWD_LIMIT_L4_PAYLOAD_SIZE, 65507);
 }
 
 #[test]
@@ -103,17 +103,17 @@ fn test_ipfix_and_netflow_v9_packets_follow_the_size() {
     for version in [10u32, 9] {
         let mut counts = Vec::new();
         for size in [
-            IPFIX_SOFTFLOWD_MIN_PACKET_SIZE,
-            IPFIX_SOFTFLOWD_MAX_PACKET_SIZE,
+            IPFIX_SOFTFLOWD_MIN_L4_PAYLOAD_SIZE,
+            IPFIX_SOFTFLOWD_MAX_L4_PAYLOAD_SIZE,
             9000,
         ] {
-            ipfix_set_max_packet_size(size);
+            ipfix_set_max_l4_payload_size(size);
             let datagrams = export_flows(version);
             assert!(!datagrams.is_empty(), "version {version}, size {size}");
             let largest = datagrams.iter().map(Vec::len).max().unwrap();
             assert!(largest <= size, "version {version}, size {size}: {largest}");
             // The packets are filled: a size that is large enough holds more than a smaller one.
-            if size == IPFIX_SOFTFLOWD_MIN_PACKET_SIZE {
+            if size == IPFIX_SOFTFLOWD_MIN_L4_PAYLOAD_SIZE {
                 assert!(largest > size - 150, "version {version}: {largest}");
             }
             counts.push(datagrams.len());
@@ -123,14 +123,14 @@ fn test_ipfix_and_netflow_v9_packets_follow_the_size() {
             "{counts:?}"
         );
     }
-    ipfix_set_max_packet_size(IPFIX_SOFTFLOWD_MAX_PACKET_SIZE);
+    ipfix_set_max_l4_payload_size(IPFIX_SOFTFLOWD_MAX_L4_PAYLOAD_SIZE);
 }
 
 #[test]
 fn test_psamp_data_packet_has_the_size() {
     let _guard = TEST_LOCK.lock().unwrap();
-    for size in [IPFIX_SOFTFLOWD_MIN_PACKET_SIZE, 3000] {
-        ipfix_set_max_packet_size(size);
+    for size in [IPFIX_SOFTFLOWD_MIN_L4_PAYLOAD_SIZE, 3000] {
+        ipfix_set_max_l4_payload_size(size);
         reset_psamp_state();
         let (target, recv_socket) = local_target(10);
         let frame = vec![0xab; 2000];
@@ -162,5 +162,5 @@ fn test_psamp_data_packet_has_the_size() {
             size
         );
     }
-    ipfix_set_max_packet_size(IPFIX_SOFTFLOWD_MAX_PACKET_SIZE);
+    ipfix_set_max_l4_payload_size(IPFIX_SOFTFLOWD_MAX_L4_PAYLOAD_SIZE);
 }

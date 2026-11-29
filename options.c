@@ -43,8 +43,8 @@
 #include <getopt.h>
 #include <stdarg.h> /* va_start and va_end for die_usage() */
 
-/** The value that getopt_long () returns for --max-packet-size, which has no short option. */
-#define OPT_MAX_PACKET_SIZE 256
+/** The value that getopt_long () returns for --max-l4-payload-size, which has no short option. */
+#define OPT_MAX_L4_PAYLOAD_SIZE 256
 
 /**
  * @brief Join command line arguments into one space-separated string.
@@ -165,10 +165,10 @@ usage (void) {
 #endif /* LINUX */
     "  -x, --mpls-labels labels\n"
     "                          Specify number of MPLS labels (1 to 10)\n"
-    "  --max-packet-size bytes\n"
-    "                          Largest size of an IPFIX, NetFlow v9 and PSAMP packet, "
-    "from 1024 to 65507\n"
-    "                          (default: 1428)\n"
+    "  --max-l4-payload-size bytes\n"
+    "                          Largest L4 payload size of an IPFIX, NetFlow v9 or "
+    "PSAMP packet,\n"
+    "                          from 1024 to 65507 (default: 1428)\n"
     "  -I, --reinit-interval seconds\n"
     "                          Specify seconds for reinitialize boot time\n"
     "  -g, --gauge-cpu-clock   Gauge cpu clock (total and export) for "
@@ -538,7 +538,7 @@ parse_command_line (int argc, char **argv, struct DAEMON_CONFIG *cfg,
     {"track", required_argument, NULL, 'T'},
     {"netflow-version", required_argument, NULL, 'v'},
     {"mpls-labels", required_argument, NULL, 'x'},
-    {"max-packet-size", required_argument, NULL, OPT_MAX_PACKET_SIZE},
+    {"max-l4-payload-size", required_argument, NULL, OPT_MAX_L4_PAYLOAD_SIZE},
     {NULL, 0, NULL, 0}};
 
   memset (cfg, '\0', sizeof (*cfg));
@@ -848,14 +848,14 @@ parse_command_line (int argc, char **argv, struct DAEMON_CONFIG *cfg,
         }
         flowtrack->param.max_num_label = (u_int8_t) num_label;
       } break;
-      case OPT_MAX_PACKET_SIZE: {
-        long long max_packet_size;
-        if (parse_int_arg (optarg, 0, IPFIX_SOFTFLOWD_MIN_PACKET_SIZE,
-                           IPFIX_SOFTFLOWD_LIMIT_PACKET_SIZE,
-                           &max_packet_size) != 0) {
-          die_usage ("Invalid maximum packet size\n\n");
+      case OPT_MAX_L4_PAYLOAD_SIZE: {
+        long long max_l4_payload_size;
+        if (parse_int_arg (optarg, 0, IPFIX_SOFTFLOWD_MIN_L4_PAYLOAD_SIZE,
+                           IPFIX_SOFTFLOWD_LIMIT_L4_PAYLOAD_SIZE,
+                           &max_l4_payload_size) != 0) {
+          die_usage ("Invalid maximum L4 payload size\n\n");
         }
-        cfg->max_packet_size = (u_int) max_packet_size;
+        cfg->max_l4_payload_size = (u_int) max_l4_payload_size;
       } break;
       default:
         die_usage ("Invalid commandline option.\n");

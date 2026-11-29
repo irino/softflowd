@@ -277,16 +277,16 @@ public:
   }
 
   /**
-   * @brief Sets the largest size of a message (--max-packet-size).
+   * @brief Sets the largest L4 payload size of a message (--max-l4-payload-size).
    *
-   * @param size The size in octets, from kIpfixMinPacketSize to
-   * kIpfixLimitPacketSize. The default is kIpfixMaxPacketSize.
+   * @param size The size in octets, from kIpfixMinL4PayloadSize to
+   * kIpfixLimitL4PayloadSize. The default is kIpfixMaxL4PayloadSize.
    *
-   * @original ipfix_set_max_packet_size().
+   * @original ipfix_set_max_l4_payload_size().
    */
   void
-  set_max_packet_size (std::size_t size) {
-    max_packet_size_ = size;
+  set_max_l4_payload_size (std::size_t size) {
+    max_l4_payload_size_ = size;
   }
 
   /**
@@ -426,7 +426,7 @@ private:
   TrackLevel track_level_;                                    ///< -T: VLAN and Ethernet fields.
   ExporterAddresses exporter_addresses_;                      ///< The addresses of -e.
   std::string interface_name_;                                ///< The interfaceName of the option records.
-  std::size_t max_packet_size_{kIpfixMaxPacketSize};          ///< The largest size of a message.
+  std::size_t max_l4_payload_size_{kIpfixMaxL4PayloadSize};   ///< The largest L4 payload size of a message.
   std::optional<std::array<std::uint8_t, 6>> direction_mac_;  ///< -H.
   std::uint32_t v9_sequence_{1};                              ///< NetFlow v9 counts packets, from 1.
   std::uint32_t sequence_{0};                                 ///< The count of Data Records built so far.

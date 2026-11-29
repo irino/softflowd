@@ -114,12 +114,12 @@ void test_packet_size_includes_header_and_reserves_two_records() {
         records, boot + 2s, std::chrono::system_clock::time_point(1700000000s));
     assert(packets.size() >= 2);
     for (const auto& pkt : packets) {
-        assert(pkt.size() <= kIpfixMaxPacketSize);
+      assert (pkt.size() <= kIpfixMaxL4PayloadSize);
     }
 }
 
 void
-test_max_packet_size_changes_the_size_of_the_messages () {
+test_max_l4_payload_size_changes_the_size_of_the_messages () {
   const auto boot = Clock::now();
   std::vector<ExportRecord> records;
   for (int i = 0; i < 60; ++i)
@@ -127,9 +127,9 @@ test_max_packet_size_changes_the_size_of_the_messages () {
   std::size_t largest_small = 0, largest_default = 0, largest_big = 0;
   std::size_t count_small = 0, count_big = 0;
   for (const auto version : {MessageVersion::Ipfix, MessageVersion::NetFlow9}) {
-    for (const std::size_t size : {kIpfixMinPacketSize, kIpfixMaxPacketSize, std::size_t{9000}}) {
+    for (const std::size_t size : {kIpfixMinL4PayloadSize, kIpfixMaxL4PayloadSize, std::size_t{9000}}) {
       IpfixExporter exporter (0, 0, IpfixTimeFormat::SysUpTime, false, boot, {}, version);
-      exporter.set_max_packet_size (size);
+      exporter.set_max_l4_payload_size (size);
       const auto packets = exporter.build_packets (
         records, boot + 2s, std::chrono::system_clock::time_point (1700000000s));
       std::size_t largest = 0;
@@ -137,11 +137,11 @@ test_max_packet_size_changes_the_size_of_the_messages () {
         assert (pkt.size() <= size);
         largest = std::max (largest, pkt.size());
       }
-      if (size == kIpfixMinPacketSize) {
+      if (size == kIpfixMinL4PayloadSize) {
         largest_small = largest;
         count_small = packets.size();
       }
-      if (size == kIpfixMaxPacketSize)
+      if (size == kIpfixMaxL4PayloadSize)
         largest_default = largest;
       if (size == 9000) {
         largest_big = largest;
@@ -149,9 +149,9 @@ test_max_packet_size_changes_the_size_of_the_messages () {
       }
     }
   }
-  assert (largest_small > 900 && largest_small <= kIpfixMinPacketSize);
-  assert (largest_default > kIpfixMinPacketSize);
-  assert (largest_big > kIpfixMaxPacketSize);
+  assert (largest_small > 900 && largest_small <= kIpfixMinL4PayloadSize);
+  assert (largest_default > kIpfixMinL4PayloadSize);
+  assert (largest_big > kIpfixMaxL4PayloadSize);
   assert (count_small > count_big);
 }
 
@@ -552,7 +552,7 @@ int main() {
     test_template_only_packet_is_reported_separately();
     test_vlan_and_ether_fields_follow_the_tracking_level();
     test_packet_size_includes_header_and_reserves_two_records();
-    test_max_packet_size_changes_the_size_of_the_messages();
+    test_max_l4_payload_size_changes_the_size_of_the_messages();
     std::puts("all ipfix tests passed");
     return 0;
 }

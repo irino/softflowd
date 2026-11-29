@@ -34,11 +34,11 @@ inline constexpr std::uint16_t kPsampTemplateId = 3072;
 /**
  * @brief The default size in octets of every data message.
  *
- * --max-packet-size changes it at run time.
+ * --max-l4-payload-size changes it at run time.
  *
- * @original IPFIX_SOFTFLOWD_MAX_PACKET_SIZE.
+ * @original IPFIX_SOFTFLOWD_MAX_L4_PAYLOAD_SIZE.
  */
-inline constexpr std::size_t kPsampMessageSize = kIpfixMaxPacketSize;
+inline constexpr std::size_t kPsampMessageSize = kIpfixMaxL4PayloadSize;
 /** @brief The size in octets of the fields that precede the frame section. */
 inline constexpr std::size_t kPsampFixedFieldsSize = 8 + 8 + 2;
 /**
@@ -85,16 +85,16 @@ public:
   }
 
   /**
-   * @brief Sets the size of the data messages (--max-packet-size).
+   * @brief Sets the L4 payload size of the data messages (--max-l4-payload-size).
    *
-   * @param size The size in octets, from kIpfixMinPacketSize to
-   * kIpfixLimitPacketSize. The default is kPsampMessageSize.
+   * @param size The size in octets, from kIpfixMinL4PayloadSize to
+   * kIpfixLimitL4PayloadSize. The default is kPsampMessageSize.
    *
-   * @original ipfix_set_max_packet_size().
+   * @original ipfix_set_max_l4_payload_size().
    */
   void
-  set_max_packet_size (std::size_t size) noexcept {
-    max_packet_size_ = size;
+  set_max_l4_payload_size (std::size_t size) noexcept {
+    max_l4_payload_size_ = size;
   }
 
   /**
@@ -141,7 +141,7 @@ private:
                 std::chrono::system_clock::time_point export_time) const;
 
   std::uint32_t observation_domain_id_;  ///< The Observation Domain ID.
-  std::size_t max_packet_size_{kPsampMessageSize};  ///< The size of the data messages.
+  std::size_t max_l4_payload_size_{kPsampMessageSize};  ///< The L4 payload size of the data messages.
   std::uint32_t sequence_{0};            ///< The sequence number of the next message.
   /// Data messages until the template is sent again: -1 = never, 0 or less = with the next message.
   int messages_until_template_{-1};

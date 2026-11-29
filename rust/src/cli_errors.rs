@@ -135,7 +135,7 @@ fn die_clap_error(command: &clap::Command, e: &clap::Error, argv: &[std::ffi::Os
                 "snaplen" => die_usage("Invalid capture length\n\n"),
                 "pcap-buffer-size" => die_usage("Invalid pcap buffer size\n\n"),
                 "psamp-port" => die_usage("Invalid -R port\n\n"),
-                "max-packet-size" => die_usage("Invalid maximum packet size\n\n"),
+                "max-l4-payload-size" => die_usage("Invalid maximum L4 payload size\n\n"),
                 "mpls-labels" => die_usage("Invalid number of MPLS label (1 to 10)\n\n"),
                 "netflow-version" => {
                     eprintln!("Invalid NetFlow version");

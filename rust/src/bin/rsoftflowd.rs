@@ -22,7 +22,8 @@ use rsoftflowd::control::{
 use rsoftflowd::expire::*;
 use rsoftflowd::exporter::NetflowTarget;
 use rsoftflowd::exporter::export_common::{
-    IPFIX_SOFTFLOWD_LIMIT_PACKET_SIZE, IPFIX_SOFTFLOWD_MIN_PACKET_SIZE, ipfix_set_max_packet_size,
+    IPFIX_SOFTFLOWD_LIMIT_L4_PAYLOAD_SIZE, IPFIX_SOFTFLOWD_MIN_L4_PAYLOAD_SIZE,
+    ipfix_set_max_l4_payload_size,
 };
 use rsoftflowd::netsock::{recvsock, setup_export_targets};
 use rsoftflowd::opts::{
@@ -153,13 +154,13 @@ fn validate_options(args: &RsoftflowdArgs) -> Option<UdpSocket> {
     {
         die_usage("Invalid number of MPLS label (1 to 10)\n\n");
     }
-    if let Some(size) = args.max_packet_size {
-        if !(IPFIX_SOFTFLOWD_MIN_PACKET_SIZE..=IPFIX_SOFTFLOWD_LIMIT_PACKET_SIZE)
+    if let Some(size) = args.max_l4_payload_size {
+        if !(IPFIX_SOFTFLOWD_MIN_L4_PAYLOAD_SIZE..=IPFIX_SOFTFLOWD_LIMIT_L4_PAYLOAD_SIZE)
             .contains(&(size as usize))
         {
-            die_usage("Invalid maximum packet size\n\n");
+            die_usage("Invalid maximum L4 payload size\n\n");
         }
-        ipfix_set_max_packet_size(size as usize);
+        ipfix_set_max_l4_payload_size(size as usize);
     }
 
     if let Some(ref col_str) = args.collector {

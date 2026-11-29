@@ -2,7 +2,7 @@
  * @file export_common.hpp
  * @brief What the exporters of NetFlow v1/v5/v9 and IPFIX, and PSAMP, have in common.
  *
- * The templates' IDs and the packet size of the IPFIX family, the conversion
+ * The templates' IDs and the L4 payload size of the IPFIX family, the conversion
  * between Unix time and NTP time, the time that is reported relative to the
  * boot time or to the epoch, the padding of a Set, and the address that -e
  * reports.
@@ -45,9 +45,9 @@ inline constexpr std::uint32_t kIpfixTemplateResendInterval = 16;
 /**
  * @brief The default size in octets of a NetFlow v9 or IPFIX message.
  *
- * Shared by NetFlow v9 and IPFIX. --max-packet-size changes it at run time.
+ * Shared by NetFlow v9 and IPFIX. --max-l4-payload-size changes it at run time.
  *
- * @original IPFIX_SOFTFLOWD_MAX_PACKET_SIZE -- shared by NetFlow v9 and IPFIX
+ * @original IPFIX_SOFTFLOWD_MAX_L4_PAYLOAD_SIZE -- shared by NetFlow v9 and IPFIX
  * in send_ipfix_flows() of export_common.c (the unified sender both versions
  * actually use, except in --enable-compat-export=static-separate builds); NOT
  * the smaller, unused-by-default 512-byte buffer
@@ -55,20 +55,20 @@ inline constexpr std::uint32_t kIpfixTemplateResendInterval = 16;
  * compat/netflow9.c's own send_netflow_v9(), which only exists in
  * --enable-compat-export=static-separate (--enable-legacy) builds.
  */
-inline constexpr std::size_t kIpfixMaxPacketSize = 1428;
+inline constexpr std::size_t kIpfixMaxL4PayloadSize = 1428;
 /**
- * @brief The smallest value of --max-packet-size: the templates, the option
+ * @brief The smallest value of --max-l4-payload-size: the templates, the option
  * record and a flow record of the largest template must fit in a message.
  *
- * @original IPFIX_SOFTFLOWD_MIN_PACKET_SIZE.
+ * @original IPFIX_SOFTFLOWD_MIN_L4_PAYLOAD_SIZE.
  */
-inline constexpr std::size_t kIpfixMinPacketSize = 1024;
+inline constexpr std::size_t kIpfixMinL4PayloadSize = 1024;
 /**
- * @brief The largest value of --max-packet-size: the largest UDP payload over IPv4.
+ * @brief The largest value of --max-l4-payload-size: the largest UDP payload over IPv4.
  *
- * @original IPFIX_SOFTFLOWD_LIMIT_PACKET_SIZE.
+ * @original IPFIX_SOFTFLOWD_LIMIT_L4_PAYLOAD_SIZE.
  */
-inline constexpr std::size_t kIpfixLimitPacketSize = 65507;
+inline constexpr std::size_t kIpfixLimitL4PayloadSize = 65507;
 
 /**
  * @brief Converts microseconds since the Unix epoch into a 64-bit NTP timestamp.

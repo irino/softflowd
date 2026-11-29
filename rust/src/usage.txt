@@ -48,9 +48,9 @@ This is {prog} version {version}. Valid commandline options:
                           Specify send interface name
   -x, --mpls-labels labels
                           Specify number of MPLS labels (1 to 10)
-  --max-packet-size bytes
-                          Largest size of an IPFIX, NetFlow v9 and PSAMP packet, from 1024 to 65507
-                          (default: 1428)
+  --max-l4-payload-size bytes
+                          Largest L4 payload size of an IPFIX, NetFlow v9 or PSAMP packet,
+                          from 1024 to 65507 (default: 1428)
   -I, --reinit-interval seconds
                           Specify seconds for reinitialize boot time
   -g, --gauge-cpu-clock   Gauge cpu clock (total and export) for benchmark

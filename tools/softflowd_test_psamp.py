@@ -23,7 +23,7 @@ from softflowd_test_helper import print_red, print_yellow
 # ==========================================================================
 # psamp_roundtrip() and psamp_compare() are also used by tools/psamp_regress.py.
 
-# Largest frame section of a PSAMP packet: IPFIX_SOFTFLOWD_MAX_PACKET_SIZE (1428)
+# Largest frame section of a PSAMP packet: IPFIX_SOFTFLOWD_MAX_L4_PAYLOAD_SIZE (1428)
 # - IPFIX header (16) - set header (4) - selectionSequenceId (8)
 # - observationTimeMicroseconds (8) - sectionExportedOctets (2); see psamp.c.
 PSAMP_MAX_FRAME = 1390

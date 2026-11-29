@@ -1,6 +1,6 @@
 use crate::common::{FlowTrackParameters, TimeVal};
 use crate::exporter::NetflowTarget;
-use crate::exporter::export_common::ipfix_get_max_packet_size;
+use crate::exporter::export_common::ipfix_get_max_l4_payload_size;
 use byteorder::{BigEndian, WriteBytesExt};
 use std::io::Write;
 use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
@@ -14,11 +14,11 @@ const PSAMP_DATA_LINK_FRAME_SECTION: u16 = 315;
 const PSAMP_FIXED_FIELDS_SIZE: usize = 8 + 8 + 2;
 
 /// The size in octets of the frame section: what is left of a packet of the largest size
-/// (`--max-packet-size`) after the IPFIX header, the set header and the fields that precede it.
+/// (`--max-l4-payload-size`) after the IPFIX header, the set header and the fields that precede it.
 ///
 /// Original: `PSAMP_DATALINKFRAME_SIZE` of `psamp.c`, a macro.
 pub fn psamp_datalinkframe_size() -> usize {
-    ipfix_get_max_packet_size() - 16 - 4 - PSAMP_FIXED_FIELDS_SIZE
+    ipfix_get_max_l4_payload_size() - 16 - 4 - PSAMP_FIXED_FIELDS_SIZE
 }
 
 static PSAMP_SEQUENCE_NUMBER: AtomicU32 = AtomicU32::new(0);

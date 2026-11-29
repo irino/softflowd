@@ -143,8 +143,8 @@ ExportPipeline::ExportPipeline (const DaemonConfig &config, softflowd_cpp::TimeP
           config.track_level >= softflowd_cpp::TrackLevel::FullVlanEther) {
         ipfix_->set_direction_mac (*config.direction_mac);
       }
-      if (config.max_packet_size != 0) {
-        ipfix_->set_max_packet_size (config.max_packet_size);
+      if (config.max_l4_payload_size != 0) {
+        ipfix_->set_max_l4_payload_size (config.max_l4_payload_size);
       }
       // Original: option.interfaceName is the file of -r, or the interface of -i.
       ipfix_->set_interface_name (!config.pcap_file.empty() ? config.pcap_file
@@ -156,8 +156,8 @@ ExportPipeline::ExportPipeline (const DaemonConfig &config, softflowd_cpp::TimeP
       break;
     case ExportFormat::Psamp:
       psamp_.emplace (/*observation_domain_id=*/0);
-      if (config.max_packet_size != 0) {
-        psamp_->set_max_packet_size (config.max_packet_size);
+      if (config.max_l4_payload_size != 0) {
+        psamp_->set_max_l4_payload_size (config.max_l4_payload_size);
       }
       break;
     case ExportFormat::Ntopng:  // set up above

@@ -660,10 +660,10 @@ print_usage () {
 #endif
     "  -x, --mpls-labels labels\n"
     "                          Specify number of MPLS labels (1 to 10)\n"
-    "  --max-packet-size bytes\n"
-    "                          Largest size of an IPFIX, NetFlow v9 and PSAMP packet, "
-    "from 1024 to 65507\n"
-    "                          (default: 1428)\n"
+    "  --max-l4-payload-size bytes\n"
+    "                          Largest L4 payload size of an IPFIX, NetFlow v9 or "
+    "PSAMP packet,\n"
+    "                          from 1024 to 65507 (default: 1428)\n"
     "  -I, --reinit-interval seconds\n"
     "                          Specify seconds for reinitialize boot time\n"
     "  -g, --gauge-cpu-clock   Gauge cpu clock (total and export) for "
@@ -722,7 +722,7 @@ parse_command_line (int argc, char **argv) {
     kOptIcmpTypecodeOnly,
     kOptExpirySecondGranularity,
     kOptNoExpirySecondGranularity,
-    kOptMaxPacketSize,
+    kOptMaxL4PayloadSize,
   };
   static const struct option long_options[] = {
     {"track-ipv6", no_argument, nullptr, '6'},
@@ -741,7 +741,7 @@ parse_command_line (int argc, char **argv) {
     {"help", no_argument, nullptr, 'h'},
     {"direction-mac", required_argument, nullptr, 'H'},
     {"interface", required_argument, nullptr, 'i'},
-    {"max-packet-size", required_argument, nullptr, kOptMaxPacketSize},
+    {"max-l4-payload-size", required_argument, nullptr, kOptMaxL4PayloadSize},
     {"reinit-interval", required_argument, nullptr, 'I'},
     {"load-balance", no_argument, nullptr, 'l'},
     {"hoplimit", required_argument, nullptr, 'L'},
@@ -1018,13 +1018,13 @@ parse_command_line (int argc, char **argv) {
         case 'l':
           config.load_balance = true;
           break;
-        case kOptMaxPacketSize: {
-          long long max_packet_size = 0;
-          if (!parse_int_arg (optarg, false, kIpfixMinPacketSize,
-                              kIpfixLimitPacketSize, max_packet_size)) {
-            die_usage ("Invalid maximum packet size\n\n");
+        case kOptMaxL4PayloadSize: {
+          long long max_l4_payload_size = 0;
+          if (!parse_int_arg (optarg, false, kIpfixMinL4PayloadSize,
+                              kIpfixLimitL4PayloadSize, max_l4_payload_size)) {
+            die_usage ("Invalid maximum L4 payload size\n\n");
           }
-          config.max_packet_size = static_cast<std::size_t> (max_packet_size);
+          config.max_l4_payload_size = static_cast<std::size_t> (max_l4_payload_size);
           break;
         }
         case 'I': {

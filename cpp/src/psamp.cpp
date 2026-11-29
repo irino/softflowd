@@ -59,7 +59,7 @@ PsampExporter::build_packets (
   bool adjust_time, std::vector<std::size_t> *template_only_packets) {
   std::vector<std::vector<std::uint8_t>> packets;
   const auto export_time = adjust_time ? sample.observed_at : wall_now;
-  const std::size_t frame_section_size = psamp_frame_section_size (max_packet_size_);
+  const std::size_t frame_section_size = psamp_frame_section_size (max_l4_payload_size_);
   const auto kFields = psamp_fields (frame_section_size);
 
   if (messages_until_template_ <= 0) {
@@ -88,9 +88,9 @@ PsampExporter::build_packets (
   // frame section is padded with zeroes.
   const std::size_t copy_size = std::min (sample.frame.size(), frame_section_size);
   ByteWriter message;
-  write_header (message, static_cast<std::uint16_t> (max_packet_size_), export_time);
+  write_header (message, static_cast<std::uint16_t> (max_l4_payload_size_), export_time);
   message.put_u16 (kPsampTemplateId);
-  message.put_u16 (static_cast<std::uint16_t> (max_packet_size_ - kHeaderSize));
+  message.put_u16 (static_cast<std::uint16_t> (max_l4_payload_size_ - kHeaderSize));
   message.put_u64 (sample.sequence_id);
   const auto us = std::chrono::duration_cast<std::chrono::microseconds> (
     sample.observed_at.time_since_epoch());
@@ -98,7 +98,7 @@ PsampExporter::build_packets (
     static_cast<std::uint64_t> (std::max<std::int64_t> (0, us.count()))));
   message.put_u16 (static_cast<std::uint16_t> (copy_size));
   message.put_bytes (sample.frame.first (copy_size));
-  for (std::size_t i = message.size(); i < max_packet_size_; ++i) {
+  for (std::size_t i = message.size(); i < max_l4_payload_size_; ++i) {
     message.put_u8 (0);
   }
   packets.push_back (message.take());

@@ -68,9 +68,9 @@ PARITY_ARGS = {
     "5": [[], ["-m", "5"], ["-t", "maxlife=1", "-m", "7"], ["-s", "10"], ["-T", "ether"],
           ["-x", "2"]],
     "9": [[], ["-m", "5"], ["-t", "maxlife=1", "-m", "7"],
-          ["--max-packet-size", "1024"], ["--max-packet-size", "3000"]] + MATRIX_ARGS,
+          ["--max-l4-payload-size", "1024"], ["--max-l4-payload-size", "3000"]] + MATRIX_ARGS,
     "10": [[], ["-m", "5"], ["-t", "maxlife=1", "-m", "7"],
-           ["--max-packet-size", "1024"], ["--max-packet-size", "3000"]] + MATRIX_ARGS,
+           ["--max-l4-payload-size", "1024"], ["--max-l4-payload-size", "3000"]] + MATRIX_ARGS,
 }
 PARITY_DEBUG_ARGS = [[], ["-m", "5"], ["-m", "7", "-t", "maxlife=1"], ["-m", "100"],
                      ["-m", "3", "-t", "maxlife=2"]]

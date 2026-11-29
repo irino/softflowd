@@ -62,18 +62,18 @@
 #define IPFIX_DEFAULT_TEMPLATE_INTERVAL 16
 
 /**
- * Default of the largest size in octets of an IPFIX, NetFlow v9 or PSAMP packet that
- * softflowd builds. --max-packet-size changes it at run time.
+ * Default of the largest L4 payload size in octets of an IPFIX, NetFlow v9 or PSAMP packet that
+ * softflowd builds. --max-l4-payload-size changes it at run time.
  */
-#define IPFIX_SOFTFLOWD_MAX_PACKET_SIZE 1428
+#define IPFIX_SOFTFLOWD_MAX_L4_PAYLOAD_SIZE 1428
 /**
- * Smallest value of --max-packet-size: the templates, the option record and a
+ * Smallest value of --max-l4-payload-size: the templates, the option record and a
  * flow record of the largest template must fit in a packet. The largest
  * template packet seen in the tests is 644 octets.
  */
-#define IPFIX_SOFTFLOWD_MIN_PACKET_SIZE 1024
-/** Largest value of --max-packet-size: the largest UDP payload over IPv4. */
-#define IPFIX_SOFTFLOWD_LIMIT_PACKET_SIZE 65507
+#define IPFIX_SOFTFLOWD_MIN_L4_PAYLOAD_SIZE 1024
+/** Largest value of --max-l4-payload-size: the largest UDP payload over IPv4. */
+#define IPFIX_SOFTFLOWD_LIMIT_L4_PAYLOAD_SIZE 65507
 
 /** @brief A time as a 64-bit NTP timestamp. */
 struct ntp_time_t {
@@ -84,12 +84,12 @@ struct ntp_time_t {
 /* Force a resend of the flow template. */
 void
 ipfix_resend_template (void);
-/* Set the largest size of an IPFIX, NetFlow v9 or PSAMP packet (--max-packet-size). */
+/* Set the largest L4 payload size of an IPFIX, NetFlow v9 or PSAMP packet (--max-l4-payload-size). */
 void
-ipfix_set_max_packet_size (u_int size);
-/* Get the largest size of an IPFIX, NetFlow v9 or PSAMP packet. */
+ipfix_set_max_l4_payload_size (u_int size);
+/* Get the largest L4 payload size of an IPFIX, NetFlow v9 or PSAMP packet. */
 u_int
-ipfix_get_max_packet_size (void);
+ipfix_get_max_l4_payload_size (void);
 int
 ipfix_init_fields (struct IPFIX_FIELD_SPECIFIER *dst, u_int *index,
                    const struct IPFIX_FIELD_SPECIFIER *src,

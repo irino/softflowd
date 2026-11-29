@@ -301,7 +301,7 @@ Command: the one in "How to reproduce" with `--a` and `--b` and `--strict`
 - The same: `-M` exports the same datagrams as without it; the expire-all
   at the end of a file (`-a`); the idle expiry (`-t expint=3`); packets that
   are read together; the statistics of `-a` on a live interface.
-- Note on datagram packing: Differences in datagram record packing efficiency and splitting between C and Rust (e.g. 23 records vs 22 records) are intentional, RFC-compliant, and governed by transport packet size limits (`IPFIX_SOFTFLOWD_MAX_PACKET_SIZE` = 1428 bytes, derived from standard Ethernet MTU 1500 minus IP and UDP/TCP headers). IPFIX (RFC 7011) does not require rigid record-count parity with C as long as message lengths, set lengths, 4-byte set padding, and MTU/packet size constraints are respected. (Future enhancement: dynamically querying output interface MTU and subtracting IP header size and transport header size - UDP, TCP, SCTP, including up to 60 bytes for TCP options - to compute max packet size).
+- Note on datagram packing: Differences in datagram record packing efficiency and splitting between C and Rust (e.g. 23 records vs 22 records) are intentional, RFC-compliant, and governed by transport packet size limits (`IPFIX_SOFTFLOWD_MAX_L4_PAYLOAD_SIZE` = 1428 bytes, derived from standard Ethernet MTU 1500 minus IP and UDP/TCP headers). IPFIX (RFC 7011) does not require rigid record-count parity with C as long as message lengths, set lengths, 4-byte set padding, and MTU/packet size constraints are respected. (Future enhancement: dynamically querying output interface MTU and subtracting IP header size and transport header size - UDP, TCP, SCTP, including up to 60 bytes for TCP options - to compute the max L4 payload size).
 
 ## Re-measurement of 2026-11-15 (measured)
 
@@ -561,7 +561,7 @@ either make the packing the same or write down why the difference stays.
 - Measured (`http.cap -a`): v9 C 1368 + 68 bytes (last data set 3 + 1
   records), Rust 1408 bytes (4 records); IPFIX C 1356 + 148, Rust 1396 +
   104.  The templates, decoded, are identical; the record count is the same.
-- Both use `IPFIX_SOFTFLOWD_MAX_PACKET_SIZE` = 1428.  The check of C that was
+- Both use `IPFIX_SOFTFLOWD_MAX_L4_PAYLOAD_SIZE` = 1428.  The check of C that was
   read (`ipfix_flow_to_flowset()`: `len < data_len * frecnum`) does not
   explain the early stop, so the old note ("intentional") is not shown yet.
 - The size differences of the `-b` ICMP cases come from D21, not from here.

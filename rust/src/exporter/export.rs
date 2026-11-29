@@ -12,7 +12,7 @@ use crate::exporter::{
         NETFLOW9_TEMPLATE_SET_ID, REVERSE_PEN, TMPLICMPV4, TMPLICMPV6, TMPLMAX, TMPLV4, TMPLV6,
         conv_unix_to_ntp, decrement_pkts_until_template, export_build_flow_header,
         get_pkts_until_template, interface_name_field, ipfix_flow_direction,
-        ipfix_flow_to_template_index, ipfix_get_max_packet_size, set_pkts_until_template,
+        ipfix_flow_to_template_index, ipfix_get_max_l4_payload_size, set_pkts_until_template,
         valuate_icmp,
     },
 };
@@ -959,7 +959,7 @@ pub fn send_ipfix_flows(sp: &mut SendParameter, bi_flag: bool, version: u16) -> 
         set_pkts_until_template(0);
     }
 
-    let max_packet_size = ipfix_get_max_packet_size();
+    let max_l4_payload_size = ipfix_get_max_l4_payload_size();
     let mut num_packets = 0;
     let mut j = 0;
     static SEQUENCE: AtomicU32 = AtomicU32::new(1);
@@ -968,7 +968,7 @@ pub fn send_ipfix_flows(sp: &mut SendParameter, bi_flag: bool, version: u16) -> 
     let mut flow_bytes: Vec<u8> = Vec::with_capacity(256);
 
     while j < num_flows {
-        let mut packet = Vec::with_capacity(max_packet_size);
+        let mut packet = Vec::with_capacity(max_l4_payload_size);
         let _ = export_build_flow_header(&mut packet, version, sp.param);
 
         if get_pkts_until_template() <= 0 {
@@ -1014,7 +1014,7 @@ pub fn send_ipfix_flows(sp: &mut SendParameter, bi_flag: bool, version: u16) -> 
                     packet[dh_off + 2..dh_off + 4].copy_from_slice(&set_len.to_be_bytes());
                 }
 
-                if packet.len() + 4 > max_packet_size {
+                if packet.len() + 4 > max_l4_payload_size {
                     dh_offset = None;
                     break;
                 }
@@ -1058,7 +1058,7 @@ pub fn send_ipfix_flows(sp: &mut SendParameter, bi_flag: bool, version: u16) -> 
                 flow_written += 1;
             }
 
-            if flow_written == 0 || packet.len() + flow_bytes.len() > max_packet_size {
+            if flow_written == 0 || packet.len() + flow_bytes.len() > max_l4_payload_size {
                 if last_valid > 0 {
                     packet.truncate(last_valid);
                     dh_offset = None;
