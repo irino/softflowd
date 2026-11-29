@@ -1,5 +1,5 @@
 use crate::common::{Flow, FlowTrackParameters, TimeVal};
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
 
 pub const IPFIX_SOFTFLOWD_V4_TEMPLATE_ID: u16 = 1024;
 pub const IPFIX_SOFTFLOWD_ICMPV4_TEMPLATE_ID: u16 = 1025;
@@ -7,7 +7,14 @@ pub const IPFIX_SOFTFLOWD_V6_TEMPLATE_ID: u16 = 2048;
 pub const IPFIX_SOFTFLOWD_ICMPV6_TEMPLATE_ID: u16 = 2049;
 pub const IPFIX_SOFTFLOWD_OPTION_TEMPLATE_ID: u16 = 256;
 pub const IPFIX_DEFAULT_TEMPLATE_INTERVAL: i32 = 16;
+/// The default of the largest size in octets of an IPFIX, NetFlow v9 or PSAMP packet.
+/// `--max-packet-size` changes it at run time (`ipfix_set_max_packet_size()`).
 pub const IPFIX_SOFTFLOWD_MAX_PACKET_SIZE: usize = 1428;
+/// The smallest value of `--max-packet-size`: the templates, the option record and a flow
+/// record of the largest template must fit in a packet.
+pub const IPFIX_SOFTFLOWD_MIN_PACKET_SIZE: usize = 1024;
+/// The largest value of `--max-packet-size`: the largest UDP payload over IPv4.
+pub const IPFIX_SOFTFLOWD_LIMIT_PACKET_SIZE: usize = 65507;
 
 pub const IPFIX_TEMPLATE_SET_ID: u16 = 2;
 pub const IPFIX_OPTION_TEMPLATE_SET_ID: u16 = 3;
@@ -23,6 +30,22 @@ pub const TMPLICMPV6: usize = 3;
 pub const TMPLMAX: usize = 4;
 
 static IPFIX_PKTS_UNTIL_TEMPLATE: AtomicI32 = AtomicI32::new(-1);
+static IPFIX_MAX_PACKET_SIZE: AtomicUsize = AtomicUsize::new(IPFIX_SOFTFLOWD_MAX_PACKET_SIZE);
+
+/// Sets the largest size of an IPFIX, NetFlow v9 or PSAMP packet (`--max-packet-size`).
+/// Call it before the first export.
+///
+/// Original: `ipfix_set_max_packet_size()` of `export_common.c`.
+pub fn ipfix_set_max_packet_size(size: usize) {
+    IPFIX_MAX_PACKET_SIZE.store(size, Ordering::Relaxed);
+}
+
+/// Returns the largest size of an IPFIX, NetFlow v9 or PSAMP packet.
+///
+/// Original: `ipfix_get_max_packet_size()` of `export_common.c`.
+pub fn ipfix_get_max_packet_size() -> usize {
+    IPFIX_MAX_PACKET_SIZE.load(Ordering::Relaxed)
+}
 
 pub fn ipfix_resend_template() {
     let current = IPFIX_PKTS_UNTIL_TEMPLATE.load(Ordering::Relaxed);

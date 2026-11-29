@@ -1,6 +1,6 @@
 use crate::common::{FlowTrackParameters, TimeVal};
 use crate::exporter::NetflowTarget;
-use crate::exporter::export_common::IPFIX_SOFTFLOWD_MAX_PACKET_SIZE;
+use crate::exporter::export_common::ipfix_get_max_packet_size;
 use byteorder::{BigEndian, WriteBytesExt};
 use std::io::Write;
 use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
@@ -12,8 +12,14 @@ const PSAMP_SECTION_EXPORTED_OCTETS: u16 = 410;
 const PSAMP_DATA_LINK_FRAME_SECTION: u16 = 315;
 
 const PSAMP_FIXED_FIELDS_SIZE: usize = 8 + 8 + 2;
-pub const PSAMP_DATALINKFRAME_SIZE: usize =
-    IPFIX_SOFTFLOWD_MAX_PACKET_SIZE - 16 - 4 - PSAMP_FIXED_FIELDS_SIZE;
+
+/// The size in octets of the frame section: what is left of a packet of the largest size
+/// (`--max-packet-size`) after the IPFIX header, the set header and the fields that precede it.
+///
+/// Original: `PSAMP_DATALINKFRAME_SIZE` of `psamp.c`, a macro.
+pub fn psamp_datalinkframe_size() -> usize {
+    ipfix_get_max_packet_size() - 16 - 4 - PSAMP_FIXED_FIELDS_SIZE
+}
 
 static PSAMP_SEQUENCE_NUMBER: AtomicU32 = AtomicU32::new(0);
 static PSAMP_PKTS_UNTIL_TEMPLATE: AtomicI32 = AtomicI32::new(-1);
@@ -61,12 +67,12 @@ fn write_psamp_template(packet: &mut Vec<u8>) {
         .unwrap();
     packet.write_u16::<BigEndian>(2).unwrap();
 
-    // 4. dataLinkFrameSection (1390 bytes, matching C PSAMP_DATALINKFRAME_SIZE)
+    // 4. dataLinkFrameSection (matching C PSAMP_DATALINKFRAME_SIZE)
     packet
         .write_u16::<BigEndian>(PSAMP_DATA_LINK_FRAME_SECTION)
         .unwrap();
     packet
-        .write_u16::<BigEndian>(PSAMP_DATALINKFRAME_SIZE as u16)
+        .write_u16::<BigEndian>(psamp_datalinkframe_size() as u16)
         .unwrap();
 }
 
@@ -137,17 +143,19 @@ pub fn send_psamp(
     packet.write_u32::<BigEndian>(ntp_frac).unwrap();
 
     // Field 3: sectionExportedOctets (2 bytes)
-    // Match C by exporting the actual captured frame length (caplen), capped at 1390 bytes (PSAMP_DATALINKFRAME_SIZE).
-    let copysize = caplen.min(PSAMP_DATALINKFRAME_SIZE as u32) as u16;
+    // Match C by exporting the actual captured frame length (caplen), capped at the size of the
+    // frame section (PSAMP_DATALINKFRAME_SIZE).
+    let frame_size = psamp_datalinkframe_size();
+    let copysize = caplen.min(frame_size as u32) as u16;
     packet.write_u16::<BigEndian>(copysize).unwrap();
 
-    // Field 4: dataLinkFrameSection (1390 bytes fixed template field)
-    // Match C by zero-padding shorter frames up to 1390 bytes.
+    // Field 4: dataLinkFrameSection (fixed template field)
+    // Match C by zero-padding shorter frames up to the size of the frame section.
     let payload_len = (copysize as usize).min(pkt.len());
     packet.write_all(&pkt[..payload_len]).unwrap();
-    if payload_len < PSAMP_DATALINKFRAME_SIZE {
+    if payload_len < frame_size {
         packet
-            .write_all(&vec![0; PSAMP_DATALINKFRAME_SIZE - payload_len])
+            .write_all(&vec![0; frame_size - payload_len])
             .unwrap();
     }
 

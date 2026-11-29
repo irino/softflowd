@@ -7,12 +7,13 @@ use crate::exporter::{
     export_common::{
         IPFIX_DEFAULT_TEMPLATE_INTERVAL, IPFIX_OPTION_TEMPLATE_SET_ID,
         IPFIX_SOFTFLOWD_ICMPV4_TEMPLATE_ID, IPFIX_SOFTFLOWD_ICMPV6_TEMPLATE_ID,
-        IPFIX_SOFTFLOWD_MAX_PACKET_SIZE, IPFIX_SOFTFLOWD_OPTION_TEMPLATE_ID,
-        IPFIX_SOFTFLOWD_V4_TEMPLATE_ID, IPFIX_SOFTFLOWD_V6_TEMPLATE_ID, IPFIX_TEMPLATE_SET_ID,
-        NETFLOW9_OPTION_TEMPLATE_SET_ID, NETFLOW9_TEMPLATE_SET_ID, REVERSE_PEN, TMPLICMPV4,
-        TMPLICMPV6, TMPLMAX, TMPLV4, TMPLV6, conv_unix_to_ntp, decrement_pkts_until_template,
-        export_build_flow_header, get_pkts_until_template, interface_name_field,
-        ipfix_flow_direction, ipfix_flow_to_template_index, set_pkts_until_template, valuate_icmp,
+        IPFIX_SOFTFLOWD_OPTION_TEMPLATE_ID, IPFIX_SOFTFLOWD_V4_TEMPLATE_ID,
+        IPFIX_SOFTFLOWD_V6_TEMPLATE_ID, IPFIX_TEMPLATE_SET_ID, NETFLOW9_OPTION_TEMPLATE_SET_ID,
+        NETFLOW9_TEMPLATE_SET_ID, REVERSE_PEN, TMPLICMPV4, TMPLICMPV6, TMPLMAX, TMPLV4, TMPLV6,
+        conv_unix_to_ntp, decrement_pkts_until_template, export_build_flow_header,
+        get_pkts_until_template, interface_name_field, ipfix_flow_direction,
+        ipfix_flow_to_template_index, ipfix_get_max_packet_size, set_pkts_until_template,
+        valuate_icmp,
     },
 };
 use std::net::IpAddr;
@@ -958,6 +959,7 @@ pub fn send_ipfix_flows(sp: &mut SendParameter, bi_flag: bool, version: u16) -> 
         set_pkts_until_template(0);
     }
 
+    let max_packet_size = ipfix_get_max_packet_size();
     let mut num_packets = 0;
     let mut j = 0;
     static SEQUENCE: AtomicU32 = AtomicU32::new(1);
@@ -966,7 +968,7 @@ pub fn send_ipfix_flows(sp: &mut SendParameter, bi_flag: bool, version: u16) -> 
     let mut flow_bytes: Vec<u8> = Vec::with_capacity(256);
 
     while j < num_flows {
-        let mut packet = Vec::with_capacity(IPFIX_SOFTFLOWD_MAX_PACKET_SIZE);
+        let mut packet = Vec::with_capacity(max_packet_size);
         let _ = export_build_flow_header(&mut packet, version, sp.param);
 
         if get_pkts_until_template() <= 0 {
@@ -1012,7 +1014,7 @@ pub fn send_ipfix_flows(sp: &mut SendParameter, bi_flag: bool, version: u16) -> 
                     packet[dh_off + 2..dh_off + 4].copy_from_slice(&set_len.to_be_bytes());
                 }
 
-                if packet.len() + 4 > IPFIX_SOFTFLOWD_MAX_PACKET_SIZE {
+                if packet.len() + 4 > max_packet_size {
                     dh_offset = None;
                     break;
                 }
@@ -1056,9 +1058,7 @@ pub fn send_ipfix_flows(sp: &mut SendParameter, bi_flag: bool, version: u16) -> 
                 flow_written += 1;
             }
 
-            if flow_written == 0
-                || packet.len() + flow_bytes.len() > IPFIX_SOFTFLOWD_MAX_PACKET_SIZE
-            {
+            if flow_written == 0 || packet.len() + flow_bytes.len() > max_packet_size {
                 if last_valid > 0 {
                     packet.truncate(last_valid);
                     dh_offset = None;

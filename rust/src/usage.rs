@@ -42,7 +42,7 @@ mod tests {
         assert!(text.starts_with("Usage: rsoftflowd [options] [bpf_program]\n"));
         assert!(text.contains("This is rsoftflowd version 0.1.0. Valid commandline options:\n"));
         assert!(!text.contains("{prog}") && !text.contains("{version}"));
-        assert_eq!(text.lines().count(), 67);
+        assert_eq!(text.lines().count(), 70);
         assert!(text.ends_with("(default     60)\n\n"));
     }
 }

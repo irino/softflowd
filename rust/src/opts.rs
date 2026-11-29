@@ -331,6 +331,15 @@ pub struct RsoftflowdArgs {
     )]
     pub max_num_label: Option<u32>,
 
+    /// Largest size of an IPFIX, NetFlow v9 and PSAMP packet, from 1024 to 65507
+    #[arg(
+        overrides_with = "max_packet_size",
+        long = "max-packet-size",
+        value_name = "bytes",
+        help = "Largest size of an IPFIX, NetFlow v9 and PSAMP packet, from 1024 to 65507 (default: 1428)"
+    )]
+    pub max_packet_size: Option<u32>,
+
     /// Specify seconds for reinitialize boot time
     #[arg(
         overrides_with = "boot_time_reinit",

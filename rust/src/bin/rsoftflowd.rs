@@ -21,6 +21,9 @@ use rsoftflowd::control::{
 };
 use rsoftflowd::expire::*;
 use rsoftflowd::exporter::NetflowTarget;
+use rsoftflowd::exporter::export_common::{
+    IPFIX_SOFTFLOWD_LIMIT_PACKET_SIZE, IPFIX_SOFTFLOWD_MIN_PACKET_SIZE, ipfix_set_max_packet_size,
+};
 use rsoftflowd::netsock::{recvsock, setup_export_targets};
 use rsoftflowd::opts::{
     RsoftflowdArgs, apply_timeouts, parse_boot_time_reinit, parse_interface_spec, parse_mac_address,
@@ -149,6 +152,14 @@ fn validate_options(args: &RsoftflowdArgs) -> Option<UdpSocket> {
         && !(1..=10).contains(&labels)
     {
         die_usage("Invalid number of MPLS label (1 to 10)\n\n");
+    }
+    if let Some(size) = args.max_packet_size {
+        if !(IPFIX_SOFTFLOWD_MIN_PACKET_SIZE..=IPFIX_SOFTFLOWD_LIMIT_PACKET_SIZE)
+            .contains(&(size as usize))
+        {
+            die_usage("Invalid maximum packet size\n\n");
+        }
+        ipfix_set_max_packet_size(size as usize);
     }
 
     if let Some(ref col_str) = args.collector {
