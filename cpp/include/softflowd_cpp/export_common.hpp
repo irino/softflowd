@@ -43,9 +43,9 @@ inline constexpr std::uint16_t kIpfixTemplateIdIcmpV6 = 2049;  ///< ICMPv6 flows
  */
 inline constexpr std::uint32_t kIpfixTemplateResendInterval = 16;
 /**
- * @brief The size in octets of a NetFlow v9 or IPFIX message.
+ * @brief The default size in octets of a NetFlow v9 or IPFIX message.
  *
- * Shared by NetFlow v9 and IPFIX.
+ * Shared by NetFlow v9 and IPFIX. --max-packet-size changes it at run time.
  *
  * @original IPFIX_SOFTFLOWD_MAX_PACKET_SIZE -- shared by NetFlow v9 and IPFIX
  * in send_ipfix_flows() of export_common.c (the unified sender both versions
@@ -56,6 +56,19 @@ inline constexpr std::uint32_t kIpfixTemplateResendInterval = 16;
  * --enable-compat-export=static-separate (--enable-legacy) builds.
  */
 inline constexpr std::size_t kIpfixMaxPacketSize = 1428;
+/**
+ * @brief The smallest value of --max-packet-size: the templates, the option
+ * record and a flow record of the largest template must fit in a message.
+ *
+ * @original IPFIX_SOFTFLOWD_MIN_PACKET_SIZE.
+ */
+inline constexpr std::size_t kIpfixMinPacketSize = 1024;
+/**
+ * @brief The largest value of --max-packet-size: the largest UDP payload over IPv4.
+ *
+ * @original IPFIX_SOFTFLOWD_LIMIT_PACKET_SIZE.
+ */
+inline constexpr std::size_t kIpfixLimitPacketSize = 65507;
 
 /**
  * @brief Converts microseconds since the Unix epoch into a 64-bit NTP timestamp.

@@ -248,6 +248,7 @@ softflowd+ -i eth0 -p /var/run/sfd.pid.eth0 -c /var/run/sfd.ctl.eth0
 | `-N` | プロミスキャスモードにしない |
 | `-l` | 複数`-n`宛先へのロードバランス送信(パケット単位のラウンドロビン) |
 | `-L hoplimit` | 送信パケットのTTL/ホップリミット |
+| `--max-packet-size bytes` | IPFIX・NetFlow v9・PSAMPパケットの最大サイズ(1024〜65507、既定1428) |
 | `-e exporter_ip_address` | 送信元アドレス |
 | `-S send_interface_name` | 送信インターフェース(`SO_BINDTODEVICE`) |
 | `-p pidfile` / `-c ctlsock` | pidファイル/制御ソケットのパス |

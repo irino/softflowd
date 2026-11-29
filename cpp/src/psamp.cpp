@@ -2,6 +2,7 @@
 #include "softflowd_cpp/psamp.hpp"
 
 #include <algorithm>
+#include <array>
 
 namespace softflowd_cpp {
 
@@ -17,17 +18,23 @@ struct FieldSpec {
 /**
  * @brief The fields of the PSAMP template, in the order of the data record.
  *
- * They are selectionSequenceId (301, 8 bytes), observationTimeMicroseconds (324, 8 bytes), sectionExportedOctets (410, 2 bytes) and dataLinkFrameSection (315, kPsampFrameSectionSize bytes).
+ * They are selectionSequenceId (301, 8 bytes), observationTimeMicroseconds (324, 8 bytes), sectionExportedOctets (410, 2 bytes) and dataLinkFrameSection (315, the size of the frame section).
+ *
+ * @param frame_section_size The size in octets of the frame section.
+ * @return The fields.
  *
  * @original field_psamp[] -- selectionSequenceId, observationTimeMicroseconds,
  * sectionExportedOctets and dataLinkFrameSection, and their IPFIX IDs.
  */
-constexpr FieldSpec kFields[] = {
-  {301, 8},
-  {324, 8},
-  {410, 2},
-  {315, static_cast<std::uint16_t> (kPsampFrameSectionSize)},
-};
+std::array<FieldSpec, 4>
+psamp_fields (std::size_t frame_section_size) {
+  return {{
+    {301, 8},
+    {324, 8},
+    {410, 2},
+    {315, static_cast<std::uint16_t> (frame_section_size)},
+  }};
+}
 constexpr std::uint16_t kIpfixTemplateSetId = 2;  ///< The set ID of a template set in IPFIX.
 constexpr std::size_t kHeaderSize = 16;           ///< The size of the IPFIX message header in bytes.
 constexpr std::size_t kSetHeaderSize = 4;         ///< The size of the header of a set in bytes.
@@ -52,6 +59,8 @@ PsampExporter::build_packets (
   bool adjust_time, std::vector<std::size_t> *template_only_packets) {
   std::vector<std::vector<std::uint8_t>> packets;
   const auto export_time = adjust_time ? sample.observed_at : wall_now;
+  const std::size_t frame_section_size = psamp_frame_section_size (max_packet_size_);
+  const auto kFields = psamp_fields (frame_section_size);
 
   if (messages_until_template_ <= 0) {
     ByteWriter body;
@@ -77,11 +86,11 @@ PsampExporter::build_packets (
 
   // The data message always has the size of a full export packet: the
   // frame section is padded with zeroes.
-  const std::size_t copy_size = std::min (sample.frame.size(), kPsampFrameSectionSize);
+  const std::size_t copy_size = std::min (sample.frame.size(), frame_section_size);
   ByteWriter message;
-  write_header (message, static_cast<std::uint16_t> (kPsampMessageSize), export_time);
+  write_header (message, static_cast<std::uint16_t> (max_packet_size_), export_time);
   message.put_u16 (kPsampTemplateId);
-  message.put_u16 (static_cast<std::uint16_t> (kPsampMessageSize - kHeaderSize));
+  message.put_u16 (static_cast<std::uint16_t> (max_packet_size_ - kHeaderSize));
   message.put_u64 (sample.sequence_id);
   const auto us = std::chrono::duration_cast<std::chrono::microseconds> (
     sample.observed_at.time_since_epoch());
@@ -89,7 +98,7 @@ PsampExporter::build_packets (
     static_cast<std::uint64_t> (std::max<std::int64_t> (0, us.count()))));
   message.put_u16 (static_cast<std::uint16_t> (copy_size));
   message.put_bytes (sample.frame.first (copy_size));
-  for (std::size_t i = message.size(); i < kPsampMessageSize; ++i) {
+  for (std::size_t i = message.size(); i < max_packet_size_; ++i) {
     message.put_u8 (0);
   }
   packets.push_back (message.take());

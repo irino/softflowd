@@ -681,7 +681,7 @@ IpfixExporter::build_packets (
   // `flows[]`, opening a new Set only when the (address family,
   // ICMP-ness) of the next record differs from the currently-open Set
   // (or none is open yet), and budgeting packet space by byte count
-  // against kIpfixMaxPacketSize rather than a fixed records-per-Set
+  // against max_packet_size_ rather than a fixed records-per-Set
   // limit. Shared between the non-biflow and biflow paths -- the
   // original's own packing loop is likewise the same code for both,
   // parameterized only by bi_flag's effect on frecnum/record layout.
@@ -734,7 +734,7 @@ IpfixExporter::build_packets (
           if (set_open) {
             finish_set (body, set_header_pos, header_len);  // pads to 4 bytes; see finish_set()
           }
-          if (header_len + body.size() + 4 > kIpfixMaxPacketSize) {
+          if (header_len + body.size() + 4 > max_packet_size_) {
             set_open = false;
             break;  // this packet is full; resume at `idx` next packet
           }
@@ -754,7 +754,7 @@ IpfixExporter::build_packets (
         const std::size_t reserve = reserve_of (r);
         if (reserve != 0 &&
             header_len + body.size() + rec_size * reserve >
-              kIpfixMaxPacketSize) {
+              max_packet_size_) {
           // Doesn't fit. Roll back to the last point after which
           // nothing more was successfully written: if that's
           // the Set header itself (no record has fit in this

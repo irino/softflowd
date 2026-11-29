@@ -32,7 +32,9 @@ namespace softflowd_cpp {
 inline constexpr std::uint16_t kPsampTemplateId = 3072;
 
 /**
- * @brief The size in octets of every data message.
+ * @brief The default size in octets of every data message.
+ *
+ * --max-packet-size changes it at run time.
  *
  * @original IPFIX_SOFTFLOWD_MAX_PACKET_SIZE.
  */
@@ -41,12 +43,21 @@ inline constexpr std::size_t kPsampMessageSize = kIpfixMaxPacketSize;
 inline constexpr std::size_t kPsampFixedFieldsSize = 8 + 8 + 2;
 /**
  * @brief The size in octets of the frame section: what is left of a message
- * after the IPFIX header, the set header and the fields that precede it.
+ * of @p message_size octets after the IPFIX header, the set header and the
+ * fields that precede it.
+ *
+ * @param message_size The size in octets of the data message.
+ * @return The size in octets of the frame section.
  *
  * @original PSAMP_DATALINKFRAME_SIZE.
  */
+constexpr std::size_t
+psamp_frame_section_size (std::size_t message_size) noexcept {
+  return message_size - 16 - 4 - kPsampFixedFieldsSize;
+}
+/** @brief The size in octets of the frame section of a message of the default size. */
 inline constexpr std::size_t kPsampFrameSectionSize =
-  kPsampMessageSize - 16 - 4 - kPsampFixedFieldsSize;
+  psamp_frame_section_size (kPsampMessageSize);
 
 /**
  * @brief The number of data messages after which the template is sent again.
@@ -71,6 +82,19 @@ public:
    */
   explicit PsampExporter (std::uint32_t observation_domain_id = 0)
       : observation_domain_id_ (observation_domain_id) {
+  }
+
+  /**
+   * @brief Sets the size of the data messages (--max-packet-size).
+   *
+   * @param size The size in octets, from kIpfixMinPacketSize to
+   * kIpfixLimitPacketSize. The default is kPsampMessageSize.
+   *
+   * @original ipfix_set_max_packet_size().
+   */
+  void
+  set_max_packet_size (std::size_t size) noexcept {
+    max_packet_size_ = size;
   }
 
   /**
@@ -117,6 +141,7 @@ private:
                 std::chrono::system_clock::time_point export_time) const;
 
   std::uint32_t observation_domain_id_;  ///< The Observation Domain ID.
+  std::size_t max_packet_size_{kPsampMessageSize};  ///< The size of the data messages.
   std::uint32_t sequence_{0};            ///< The sequence number of the next message.
   /// Data messages until the template is sent again: -1 = never, 0 or less = with the next message.
   int messages_until_template_{-1};

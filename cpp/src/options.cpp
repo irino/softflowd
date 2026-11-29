@@ -4,6 +4,7 @@
  *
  * Split from softflowd.cpp. See options.hpp.
  */
+#include "softflowd_cpp/export_common.hpp"
 #include "softflowd_cpp/flow.hpp"
 #include "softflowd_cpp/options.hpp"
 
@@ -659,6 +660,10 @@ print_usage () {
 #endif
     "  -x, --mpls-labels labels\n"
     "                          Specify number of MPLS labels (1 to 10)\n"
+    "  --max-packet-size bytes\n"
+    "                          Largest size of an IPFIX, NetFlow v9 and PSAMP packet, "
+    "from 1024 to 65507\n"
+    "                          (default: 1428)\n"
     "  -I, --reinit-interval seconds\n"
     "                          Specify seconds for reinitialize boot time\n"
     "  -g, --gauge-cpu-clock   Gauge cpu clock (total and export) for "
@@ -717,6 +722,7 @@ parse_command_line (int argc, char **argv) {
     kOptIcmpTypecodeOnly,
     kOptExpirySecondGranularity,
     kOptNoExpirySecondGranularity,
+    kOptMaxPacketSize,
   };
   static const struct option long_options[] = {
     {"track-ipv6", no_argument, nullptr, '6'},
@@ -735,6 +741,7 @@ parse_command_line (int argc, char **argv) {
     {"help", no_argument, nullptr, 'h'},
     {"direction-mac", required_argument, nullptr, 'H'},
     {"interface", required_argument, nullptr, 'i'},
+    {"max-packet-size", required_argument, nullptr, kOptMaxPacketSize},
     {"reinit-interval", required_argument, nullptr, 'I'},
     {"load-balance", no_argument, nullptr, 'l'},
     {"hoplimit", required_argument, nullptr, 'L'},
@@ -1011,6 +1018,15 @@ parse_command_line (int argc, char **argv) {
         case 'l':
           config.load_balance = true;
           break;
+        case kOptMaxPacketSize: {
+          long long max_packet_size = 0;
+          if (!parse_int_arg (optarg, false, kIpfixMinPacketSize,
+                              kIpfixLimitPacketSize, max_packet_size)) {
+            die_usage ("Invalid maximum packet size\n\n");
+          }
+          config.max_packet_size = static_cast<std::size_t> (max_packet_size);
+          break;
+        }
         case 'I': {
           // Original: BOOTTIME_MAX_DAY/HOUR/MIN/SEC clamps in
           // softflowd.c's -I parsing.

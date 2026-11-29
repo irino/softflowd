@@ -118,6 +118,43 @@ void test_packet_size_includes_header_and_reserves_two_records() {
     }
 }
 
+void
+test_max_packet_size_changes_the_size_of_the_messages () {
+  const auto boot = Clock::now();
+  std::vector<ExportRecord> records;
+  for (int i = 0; i < 60; ++i)
+    records.push_back (make_record (boot, i, false));
+  std::size_t largest_small = 0, largest_default = 0, largest_big = 0;
+  std::size_t count_small = 0, count_big = 0;
+  for (const auto version : {MessageVersion::Ipfix, MessageVersion::NetFlow9}) {
+    for (const std::size_t size : {kIpfixMinPacketSize, kIpfixMaxPacketSize, std::size_t{9000}}) {
+      IpfixExporter exporter (0, 0, IpfixTimeFormat::SysUpTime, false, boot, {}, version);
+      exporter.set_max_packet_size (size);
+      const auto packets = exporter.build_packets (
+        records, boot + 2s, std::chrono::system_clock::time_point (1700000000s));
+      std::size_t largest = 0;
+      for (const auto &pkt : packets) {
+        assert (pkt.size() <= size);
+        largest = std::max (largest, pkt.size());
+      }
+      if (size == kIpfixMinPacketSize) {
+        largest_small = largest;
+        count_small = packets.size();
+      }
+      if (size == kIpfixMaxPacketSize)
+        largest_default = largest;
+      if (size == 9000) {
+        largest_big = largest;
+        count_big = packets.size();
+      }
+    }
+  }
+  assert (largest_small > 900 && largest_small <= kIpfixMinPacketSize);
+  assert (largest_default > kIpfixMinPacketSize);
+  assert (largest_big > kIpfixMaxPacketSize);
+  assert (count_small > count_big);
+}
+
 void test_exporter_address_is_reported_in_the_options_record() {
     const auto boot = Clock::now();
     IpfixExporter exporter;
@@ -515,6 +552,7 @@ int main() {
     test_template_only_packet_is_reported_separately();
     test_vlan_and_ether_fields_follow_the_tracking_level();
     test_packet_size_includes_header_and_reserves_two_records();
+    test_max_packet_size_changes_the_size_of_the_messages();
     std::puts("all ipfix tests passed");
     return 0;
 }

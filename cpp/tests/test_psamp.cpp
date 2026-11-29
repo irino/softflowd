@@ -65,6 +65,25 @@ test_first_sample_sends_template_then_fixed_size_data () {
 }
 
 void
+test_max_packet_size_changes_the_size_of_the_data_message () {
+  for (const std::size_t size : {kIpfixMinPacketSize, std::size_t{3000}}) {
+    PsampExporter exporter;
+    exporter.set_max_packet_size (size);
+    const auto frame = make_frame (2000);
+    const auto packets = exporter.build_packets (PsampSample{frame, kObserved, 7}, kNow, false);
+    assert (packets.size() == 2);
+    assert (read_u16 (packets[0], 38) == psamp_frame_section_size (size));
+    assert (packets[1].size() == size);
+    assert (read_u16 (packets[1], 2) == size);
+    assert (read_u16 (packets[1], 18) == size - 16);
+    // The frame is cut at what the message holds, and the message is decoded.
+    const auto decoded = decode_psamp_message (packets[1]);
+    assert (decoded.has_value());
+    assert (decoded->frame.size() == std::min<std::size_t> (2000, psamp_frame_section_size (size)));
+  }
+}
+
+void
 test_template_is_repeated_every_16_messages () {
   PsampExporter exporter;
   const auto frame = make_frame (20);
@@ -133,6 +152,7 @@ test_malformed_messages_are_rejected () {
 
 int main() {
   test_first_sample_sends_template_then_fixed_size_data();
+  test_max_packet_size_changes_the_size_of_the_data_message();
   test_template_is_repeated_every_16_messages();
   test_long_frame_is_cut_and_adjust_time_uses_the_capture_time();
   test_message_is_decoded_and_the_frame_is_cut_at_what_was_received();
