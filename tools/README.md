@@ -11,7 +11,7 @@ they import each other by module name.
 | `softflowd_test_suite.py` | One entry point for the three tools below; the first argument selects one. Without a subcommand it runs `compat`. | |
 | `softflowd_test.py` | Backward compatibility and variants test suite: builds the C stable / development, C++ and Rust binaries, replays pcaps through two builds (A vs B) and compares the exported flows, the control socket replies, the PSAMP and ntopng exports, and the parity of softflowd+ with softflowd. Optionally measures the daemons (`--gauge-clock`, `--benchmark`, `--callgrind`, `--perf`). `--save-golden DIR` and `--check-golden DIR` only save or compare the datagrams of B (see "Byte for byte step and golden datagrams"). | `softflowd_test_suite.py compat` (alias `test`) |
 | `softflowd_bench.py` | Export benchmark: compares the export build variants across pcaps and NetFlow/IPFIX versions with hyperfine (or a plain timing loop), perf and callgrind. | `softflowd_test_suite.py bench` |
-| `softflowd_collector.py` | Flow collector: prints NetFlow v1/v5/v9 and IPFIX flows received on a UDP port as CSV with the column names of `nfdump -o csv`, or with `-t` as the text lines of `deprecated/collector.pl` (a `HEADER` line for each datagram, then a line for each flow; the problems of a datagram go to standard error). `-p` is the port, `-b` the address (default `127.0.0.1`, or `::1` with `-6`), `-4` and `-6` choose the family. The successor of `deprecated/collector.pl`. | `softflowd_test_suite.py collect` |
+| `softflowd_collector.py` | Flow collector: prints the NetFlow v1/v5/v9 and IPFIX flows received on a UDP port, as CSV or (`-t`) as the text lines of `deprecated/collector.pl`. The C, C++ and Rust versions do the same; see "Flow collectors". | `softflowd_test_suite.py collect` |
 | `softflowd_test_gate.py` | Quality gate for a pair of builds (the Rust version against C): runs `softflowd_test.py --strict` (and cargo fmt, clippy, test with `--rust-dir`), sorts every reported difference with `gate_expected.json` (accepted, open, unexpected, stale) and checks the entries against `rust/doc/DIFFERENCES-FROM-C.en.md`; the last line is `GATE: PASS` or `GATE: FAIL`. Depends on `softflowd_test.py` (it runs it). | `softflowd_test_suite.py gate` |
 | `gate_expected.json` | The differences that the gate accepts or tracks, with their ids in the differences document. | |
 | `softflowd_test_fuzz.py` | Garbage packet corpus: mutated copies of `http.cap` and `v6-http.cap` (packets cut to every length, bit flips in the packets, damaged file and record headers) are read with `-r` by C (A) and Rust (B); the exported flow records, the statistics and the exit status must agree and B must not crash. Quick by default (under a minute), `--full` for the whole corpus; `--jobs`, `--seed` and `--keep-failing DIR` (copies the failing pcaps) are also accepted. | `softflowd_test_suite.py fuzz` |
@@ -25,6 +25,96 @@ Each script takes the same options as the subcommand it corresponds to
 this in one file.  `softflowd_test.py` is its former `compat`,
 `softflowd_bench.py` its former `bench` and `softflowd_collector.py` its former
 `collect` (which was also its default; the default is now `compat`).
+
+## Flow collectors
+
+Four collectors print the NetFlow v1, v5, v9 and IPFIX flows that arrive on a UDP port.  The
+Python one is the reference; the other three need no Python and no Perl, and print the same.
+
+| Collector | Where | Build |
+|---|---|---|
+| `softflowd_collector.py` | `tools/` | none |
+| `softflowd_collector` (C) | top directory, `softflowd_collector.c` | `make` builds it; `make install` does not install it |
+| `softflowd_collector+` (C++) | `cpp/`, `src/collector.cpp` (the decoder and the output) and `src/softflowd_collector.cpp` (`main()`) | CMake target `softflowd_collector+` |
+| `rsoftflowd_collector` (Rust) | `rust/`, `src/collector.rs` (the decoder and the output) and `src/bin/rsoftflowd_collector.rs` (`main()`) | `cargo build --release` |
+
+### Command line
+
+```
+COLLECTOR [-p PORT] [-b ADDRESS] [-4 | -6] [-t]
+```
+
+| Option | Meaning |
+|---|---|
+| `-p`, `--port` | UDP port to listen on (default 2055). |
+| `-b`, `--bind` | Address to listen on (default `127.0.0.1`, or `::1` with `-6`). An address with a colon is an IPv6 address. |
+| `-4`, `--ipv4` | Listen on IPv4 (the default). With `-6` it is an error. |
+| `-6`, `--ipv6` | Listen on IPv6. |
+| `-t`, `--text` | Print the text lines of `deprecated/collector.pl` instead of CSV. |
+
+Stop a collector with SIGINT or SIGTERM.  Each datagram is printed (and flushed) when it
+arrives.  A wrong command line ends with status 2.
+
+### CSV (the default)
+
+The first line is the header `ts,te,td,sa,da,sp,dp,pr,flg,stos,ipkt,ibyt,in,out,x`, the column
+names of `nfdump -o csv`; then a line for each flow.  `ts` and `te` are the start and the end in
+UTC (`2026-11-29 12:00:00.123`), `td` is the duration in seconds with three decimals; they are `-`
+when the exporter did not send the time (or it is not a time of the years 1 to 9999).  `x` holds
+what has no column of its own, as `name=value` joined with `;` and sorted by name, or `-`: the
+fields of v9 and IPFIX that are not mapped (`t<type>`, a number, or hex when longer than 8
+octets), the ICMP type and code when the protocol is not ICMP (`icmp`), the times that are
+relative to the uptime when the start of the exporter is not known (`up_first`, `up_last`), and for
+v1 and v5 the next hop and for v5 the AS numbers and the masks.
+
+### Text (`-t`)
+
+The lines of the old `collector.pl`.  Every line starts with the local time at which it is printed
+(`2026-11-29T12:00:00`).  For each datagram that is decoded, a line
+
+```
+2026-11-29T12:00:00 HEADER v.5 (2 flows) seq 7
+```
+
+(`flow` for one flow; `seq` only for v5, v9 and IPFIX; `v.10` is IPFIX), and a line for each flow:
+
+```
+2026-11-29T12:00:00 from 192.0.2.9 started 1s.005 finish 3d0s.007 proto 6 10.0.0.1:1030 > 10.0.0.2:22 4 packets 184 octets
+```
+
+`started` and `finish` are the times of the uptime of the exporter, as `1y2w3d4h5m6s.789` (the
+milliseconds and the seconds are always there, a larger unit only when it is not zero), or, when the
+exporter sends absolute times, the local time (`2026-11-29T12:00:00.123`), or `-`.  An IPv6 address
+is written as `[addr]:port`.  A datagram or a data set that is dropped is told on the standard
+error, with the same time at the start of the line:
+
+| Line | When |
+|---|---|
+| `Short packet received: N < 16` | shorter than the header of any version |
+| `Unsupported netflow version V` | not 1, 5, 9 or 10 |
+| `Short Netflow v.V packet: N < M` | v1 or v5, shorter than its header and records say |
+| `Malformed NetFlow v.V packet` | v9 or IPFIX that cannot be read (the flows of that datagram are not printed; the templates that were read stay) |
+| `No template T (v.9, domain D): data set dropped` | a data set whose template is not known (`v.10` for IPFIX); the other data sets of the datagram are printed |
+
+### Differences from `deprecated/collector.pl`
+
+`-t` is the text of `collector.pl`, with these changes: v9 and IPFIX are decoded too (with a
+`HEADER` line for each datagram, also when it has no flow); IPv6 addresses are shown; the socket
+is opened once (`collector.pl` opened a new one for each datagram and lost the datagrams that
+arrived in between), and there is no "stop after 5 failures"; the years of the uptime are the
+years (`collector.pl` printed the weeks there: `1y1w` for one week); the message for a short v5
+datagram says v.5, and "received" is spelled right; `-d` is not there (it did nothing).
+
+### Differences between the four
+
+- The Python collector shows an IPv4 address that is mapped in an IPv6 address (`::ffff:1.2.3.4`)
+  as `::ffff:102:304` up to Python 3.12 and as `::ffff:1.2.3.4` from Python 3.13; the C, C++ and
+  Rust collectors always show `::ffff:102:304`.
+- A time outside the years 1 to 9999 stops the Python collector with an exception; the others
+  show `-`.
+- The help and the messages for a wrong command line are those of argparse, getopt_long and clap.
+
+`collector_regress.py` checks that the three print what the Python collector prints.
 
 ## Modules of the compat suite
 
@@ -161,10 +251,11 @@ the value that the name had at the import.
 | File | What it does |
 |---|---|
 | `psamp_regress.py` | PSAMP regression test of one build, or of two builds against each other, for `send_psamp()` and `recv_psamp()` in `psamp.c`. Imports `softflowd_test_psamp.py` (and through it the helper and the collector). |
+| `collector_regress.py` | Regression test of the C, C++ and Rust flow collectors against the Python collector: the same datagrams (exports of softflowd, crafted ones, cut and changed ones) go to each collector, and its CSV, its `-t` output and its error output must be those of the reference. Imports the collector, the helper and `softflowd_test_parity.py` (for the sample pcaps). |
 | `gen_ci_smoke_pcap.py` | Generates a tiny deterministic pcap (IPv4 or IPv6). Run as a command (not imported) by the psamp, ntopng, parity and parity_live modules and by the CI. |
 | `compare_expiry_stats.sh` | Compares the expiry statistics of the stable softflowd and of this tree on pcaps with a small flow table. |
 | `check-bsd-compat.sh` | Compile check on Linux of what the OpenBSD job of the CI sees. |
-| `deprecated/collector.pl` | The old Perl collector (NetFlow v1 and v5 only); use `softflowd_collector.py`. |
+| `deprecated/collector.pl` | The old Perl collector (NetFlow v1 and v5 only); use one of the collectors of "Flow collectors". |
 | `deprecated/benchmark_export.sh` | Wrapper of `softflowd_bench.py` for old command lines. |
 
 ## Usage
@@ -174,7 +265,8 @@ tools/softflowd_test.py [OPTIONS] [PCAP...]        # compat
 tools/softflowd_test_suite.py [OPTIONS] [PCAP...]  # the same, compat is the default
 tools/softflowd_test_suite.py test [OPTIONS]       # alias of compat
 tools/softflowd_bench.py [OPTIONS] PCAP...
-tools/softflowd_collector.py [-p PORT] [-b ADDR] [-6]
+tools/softflowd_collector.py [-p PORT] [-b ADDR] [-4 | -6] [-t]
+tools/collector_regress.py [--c PATH] [--cpp PATH] [--rust PATH] [--quick]
 ```
 
 Run any of them with `-h` for the options.
