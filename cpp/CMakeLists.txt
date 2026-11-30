@@ -118,6 +118,14 @@ endif()
 add_executable(softflowctl+ src/softflowctl.cpp)
 target_include_directories(softflowctl+ PRIVATE include)
 
+# The flow collector (original: softflowd_collector.c): the decoder and the
+# output in src/collector.cpp, compiled once as an object library for the
+# program and for its test; src/softflowd_collector.cpp is the main program.
+add_library(collector_lib OBJECT src/collector.cpp)
+target_include_directories(collector_lib PUBLIC include)
+add_executable(softflowd_collector+ src/softflowd_collector.cpp $<TARGET_OBJECTS:collector_lib>)
+target_include_directories(softflowd_collector+ PRIVATE include)
+
 enable_testing()
 
 add_executable(test_flow_table tests/test_flow_table.cpp)
@@ -156,6 +164,10 @@ add_test(NAME daemon COMMAND test_daemon)
 add_executable(test_options tests/test_options.cpp)
 target_link_libraries(test_options PRIVATE softflow_core)
 add_test(NAME options COMMAND test_options)
+
+add_executable(test_collector tests/test_collector.cpp $<TARGET_OBJECTS:collector_lib>)
+target_include_directories(test_collector PRIVATE include)
+add_test(NAME collector COMMAND test_collector)
 
 add_executable(test_softflowctl tests/test_softflowctl.cpp)
 target_link_libraries(test_softflowctl PRIVATE softflowctl_lib Threads::Threads)

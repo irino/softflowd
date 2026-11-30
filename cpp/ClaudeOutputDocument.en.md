@@ -30,7 +30,9 @@ datagrams byte for byte, the control replies, the expiry lines of the `-D` log
 and the flows that a live capture on `lo` exports (Step 6). Not covered: the
 compatibility code of the C version (`--enable-legacy`,
 `--enable-compat-export`) and the JSON export for ntopng 5.x and earlier.
-The executables are `softflowd+` and `softflowctl+`.
+The executables are `softflowd+` and `softflowctl+`, and the flow collector
+`softflowd_collector+` (original: `softflowd_collector.c`; the decoder and the output are
+`collector.hpp/cpp`, `main()` is `softflowd_collector.cpp`).
 
 ### PSAMP (replaces the PSAMP descriptions of Stages 3, 5 and 7)
 

@@ -2,7 +2,8 @@
 
 [irino/softflowd](https://github.com/irino/softflowd)(Cで書かれたフロー監視・
 NetFlowエクスポートのデーモン)を、メモリ安全性に配慮したモダンなC++で書き直したものです。
-実行ファイルは`softflowd+`と`softflowctl+`です。
+実行ファイルは`softflowd+`、`softflowctl+`と、フローコレクタの`softflowd_collector+`です。
+`softflowd_collector+`はNetFlow v1/v5/v9とIPFIXをCSV(`-t`で`collector.pl`のテキスト形式)で表示し、PythonもPerlも要りません。
 
 親ディレクトリのC版が基準です。C++版は、コマンドライン、エクスポートするデータグラム、
 制御ソケット、ログ、統計をC版に合わせ、バイト単位で比較します。設計と各Stageの変更点は

@@ -2,7 +2,9 @@
 
 A rewrite of [irino/softflowd](https://github.com/irino/softflowd) (a C
 flow-monitoring / NetFlow-export daemon) into modern C++ with memory-safety
-practices. The executables are `softflowd+` and `softflowctl+`.
+practices. The executables are `softflowd+`, `softflowctl+` and the flow collector
+`softflowd_collector+` (NetFlow v1/v5/v9 and IPFIX to CSV, or with `-t` to the text lines of
+`collector.pl`; it needs no Python or Perl).
 
 The C version in the parent directory is the reference: the C++ version
 follows it, command line, exported datagrams, control socket, logs and

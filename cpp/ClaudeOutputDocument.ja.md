@@ -26,7 +26,8 @@ C++版を、小さなパッチを重ねてC言語版の最新実装に追従さ�
 が、エクスポートされたデータグラムのバイト単位の一致、制御コマンドの応答、`-D`ログのexpire行、
 `lo`でのライブキャプチャがエクスポートするフローを比較します(Step 6)。対象外は、C版の互換コード
 (`--enable-legacy`、`--enable-compat-export`)とntopng 5.x以前向けのJSONエクスポートです。
-実行ファイルは`softflowd+`と`softflowctl+`です。
+実行ファイルは`softflowd+`と`softflowctl+`、フローコレクタの`softflowd_collector+`です
+(元: `softflowd_collector.c`。デコーダと出力は`collector.hpp/cpp`、`main()`は`softflowd_collector.cpp`)。
 
 ### PSAMP(Stage 3・5・7のPSAMPの説明を置き換えます)
 
