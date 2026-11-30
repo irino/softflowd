@@ -12,6 +12,10 @@ path = "src/bin/rsoftflowd.rs"
 name = "rsoftflowctl"
 path = "src/bin/rsoftflowctl.rs"
 
+[[bin]]
+name = "rsoftflowd_collector"
+path = "src/bin/rsoftflowd_collector.rs"
+
 [features]
 default = []
 ntopng = ["dep:zmq"]

@@ -42,6 +42,10 @@ cargo build --release      # target/release/rsoftflowd and rsoftflowctl
   `rsoftflowctl [-c|--control-socket PATH] <command>`, for example `statistics`,
   `dump-flows`, `expire-all` or `shutdown`. The default socket is
   `/var/run/softflowd.ctl`.
+- `rsoftflowd_collector`: a flow collector. It prints the NetFlow v1, v5, v9 and IPFIX flows
+  that arrive on a UDP port as CSV with the column names of `nfdump`, or with `-t` as the text
+  lines of the old `collector.pl`: `rsoftflowd_collector [-p PORT] [-b ADDRESS] [-4|-6] [-t]`.
+  It does the same as `tools/softflowd_collector.py` and needs no Python or Perl.
 - `cargo build` writes the manual pages `man/rsoftflowd.8` and
   `man/rsoftflowctl.8` (`build.rs`).
 

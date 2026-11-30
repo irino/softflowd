@@ -4,6 +4,7 @@ extern crate nix;
 
 pub mod capture;
 pub mod cli_errors;
+pub mod collector;
 pub mod common;
 pub mod control;
 pub mod expire;

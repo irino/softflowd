@@ -42,6 +42,10 @@ cargo build --release      # target/release/ に rsoftflowd と rsoftflowctl
   `rsoftflowctl [-c|--control-socket PATH] <command>`。コマンドは `statistics`、
   `dump-flows`、`expire-all`、`shutdown` などです。既定のソケットは
   `/var/run/softflowd.ctl` です。
+- `rsoftflowd_collector`: フローコレクタです。UDPポートに届くNetFlow v1、v5、v9、IPFIXのフローを、
+  `nfdump`の列名のCSVで(`-t`なら旧`collector.pl`のテキスト形式で)表示します:
+  `rsoftflowd_collector [-p PORT] [-b ADDRESS] [-4|-6] [-t]`。
+  `tools/softflowd_collector.py`と同じ動作で、PythonもPerlも要りません。
 - `cargo build` はマニュアルページ `man/rsoftflowd.8` と `man/rsoftflowctl.8` を
   書き出します(`build.rs`)。
 

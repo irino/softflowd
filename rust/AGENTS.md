@@ -51,7 +51,7 @@
 |Directory|Description                                                              |
 |---------|-------------------------------------------------------------------------|
 |src      |Library source (`src/exporter` has the export code)                      |
-|src/bin  |rsoftflowd and rsoftflowctl                                              |
+|src/bin  |rsoftflowd, rsoftflowctl and rsoftflowd_collector                        |
 |tests    |Test code                                                                |
 |doc      |Documents (the differences from the C version)                           |
 |man      |Man pages and the extra roff text used by build.rs                       |
