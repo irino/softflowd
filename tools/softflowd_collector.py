@@ -3,9 +3,9 @@
 softflowd_collector.py -- NetFlow v1/v5/v9 and IPFIX flow collector (standard library only).
 
 The successor of collector.pl.  Prints the received flows as CSV with the
-nfdump column names:
+nfdump column names, or with -t as the text lines of collector.pl:
 
-  tools/softflowd_collector.py [-p PORT] [-b ADDR] [-6]
+  tools/softflowd_collector.py [-p PORT] [-b ADDR] [-4 | -6] [-t]
 
 The same as `softflowd_test_suite.py collect`.  softflowd_test.py (compat) and
 softflowd_bench.py import this module for the decoder (Decoder) and the UDP
@@ -51,8 +51,17 @@ def _value(raw: bytes) -> str:
     return raw.hex()
 
 
+class _Drop(Exception):
+    """The datagram is dropped; the reason is already in Decoder.notes."""
+
+
 class Decoder:
-    """Stateful decoder: keeps v9/IPFIX templates between datagrams."""
+    """Stateful decoder: keeps v9/IPFIX templates between datagrams.
+
+    After feed(), `notes` holds why a datagram or a data set was dropped (the
+    messages of collector.pl) and `last_header` the version and the sequence
+    number of the datagram (None when it was dropped); -t prints them.
+    """
 
     def __init__(self) -> None:
         # (version, exporter address, domain id, template id) -> template
@@ -60,13 +69,18 @@ class Decoder:
         # (exporter address, domain id) -> systemInitTimeMilliseconds
         self._sys_init: Dict[tuple, int] = {}
         self.dropped = 0
+        self.notes: List[str] = []
+        self.last_header: Optional[dict] = None
 
     # -- public ------------------------------------------------------------
 
     def feed(self, data: bytes, exporter: str = "") -> List[dict]:
         """Decode one datagram; returns a list of flow dicts."""
-        if len(data) < 2:
+        self.notes = []
+        self.last_header = None
+        if len(data) < 16:  # shorter than the header of any version
             self.dropped += 1
+            self.notes.append("Short packet received: %d < 16" % len(data))
             return []
         version = struct.unpack("!H", data[:2])[0]
         try:
@@ -76,8 +90,12 @@ class Decoder:
                 return self._v9(data, exporter)
             if version == 10:
                 return self._ipfix(data, exporter)
-        except (struct.error, IndexError, ValueError):
+            self.notes.append("Unsupported netflow version %d" % version)
+        except _Drop:
             pass
+        except (struct.error, IndexError, ValueError):
+            self.notes.append("Malformed NetFlow v.%d packet" % version)
+        self.last_header = None
         self.dropped += 1
         return []
 
@@ -86,6 +104,13 @@ class Decoder:
     def _fixed(self, data: bytes, version: int) -> List[dict]:
         hdr_len, rec_len = (16, 48) if version == 1 else (24, 48)
         count, uptime, secs, nsecs = struct.unpack("!HIII", data[2:16])
+        need = hdr_len + count * rec_len
+        if len(data) < need:
+            self.notes.append("Short Netflow v.%d packet: %d < %d"
+                              % (version, len(data), need))
+            raise _Drop()
+        seq = struct.unpack("!I", data[16:20])[0] if version == 5 else None
+        self.last_header = {"version": version, "seq": seq}
         flows = []
         for i in range(count):
             off = hdr_len + i * rec_len
@@ -113,6 +138,7 @@ class Decoder:
                 "in": inp, "out": out,
                 "first_ms": base - ((uptime - first) % (1 << 32)),
                 "last_ms": base - ((uptime - last) % (1 << 32)),
+                "first_up": first, "last_up": last,
                 "extra": extra,
             })
         return flows
@@ -120,8 +146,9 @@ class Decoder:
     # -- NetFlow v9 --------------------------------------------------------
 
     def _v9(self, data: bytes, exporter: str) -> List[dict]:
-        _ver, _count, uptime, secs, _seq, domain = struct.unpack(
+        _ver, _count, uptime, secs, seq, domain = struct.unpack(
             "!HHIIII", data[:20])
+        self.last_header = {"version": 9, "seq": seq}
         flows: List[dict] = []
         off = 20
         # Flowset lengths are taken as declared.  They are not required to be
@@ -140,6 +167,8 @@ class Decoder:
                 tmpl = self._templates.get((9, exporter, domain, fsid))
                 if tmpl is None:
                     self.dropped += 1
+                    self.notes.append("No template %d (v.9, domain %d): data "
+                                      "set dropped" % (fsid, domain))
                 elif not tmpl["options"]:
                     base = secs * 1000
                     for rec in self._records(body, tmpl["fields"]):
@@ -173,8 +202,9 @@ class Decoder:
     # -- IPFIX -------------------------------------------------------------
 
     def _ipfix(self, data: bytes, exporter: str) -> List[dict]:
-        _ver, length, export_time, _seq, domain = struct.unpack(
+        _ver, length, export_time, seq, domain = struct.unpack(
             "!HHIII", data[:16])
+        self.last_header = {"version": 10, "seq": seq}
         flows: List[dict] = []
         off = 16
         end = min(length, len(data))
@@ -189,6 +219,8 @@ class Decoder:
                 tmpl = self._templates.get((10, exporter, domain, sid))
                 if tmpl is None:
                     self.dropped += 1
+                    self.notes.append("No template %d (v.10, domain %d): data "
+                                      "set dropped" % (sid, domain))
                 else:
                     for rec in self._records(body, tmpl["fields"]):
                         if tmpl["options"]:
@@ -291,6 +323,7 @@ class Decoder:
             else:
                 flow[key] = None
                 extra["up_" + key[:-3]] = str(rel)
+        flow["first_up"], flow["last_up"] = first, last
         flow["extra"] = extra
         return flow
 
@@ -313,6 +346,83 @@ def flow_to_row(flow: dict) -> List[str]:
             str(flow["flg"]), str(flow["stos"]), str(flow["ipkt"]),
             str(flow["ibyt"]), str(flow["in"]), str(flow["out"]),
             extra or "-"]
+
+
+# ==========================================================================
+# Text lines of collector.pl (-t)
+# ==========================================================================
+
+def fuptime(ms: int) -> str:
+    """Format a time in milliseconds as collector.pl does: 1y2w3d4h5m6s.789.
+
+    The milliseconds and the seconds are always there; a larger unit only when
+    it is not zero.  (collector.pl printed the years from the weeks; here
+    they are the years.)
+    """
+    r = ".%03u" % (ms % 1000)
+    t = ms // 1000
+    r = "%ds%s" % (t % 60, r)
+    t //= 60
+    for unit, size in (("m", 60), ("h", 24), ("d", 7), ("w", 52)):
+        part = t % size
+        if part:
+            r = "%d%s%s" % (part, unit, r)
+        t //= size
+    if t:
+        r = "%dy%s" % (t, r)
+    return r
+
+
+def text_timestamp(now: Optional[float] = None) -> str:
+    """The local time as collector.pl puts it before each line."""
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(now))
+
+
+def _text_time(flow: dict, which: str) -> str:
+    """Start or finish of a flow: the uptime as collector.pl prints it, the
+    local time when the exporter sends absolute times, "-" without a time."""
+    up = flow.get(which + "_up")
+    if up is not None:
+        return fuptime(up)
+    ms = flow.get(which + "_ms")
+    if ms is None:
+        return "-"
+    return "%s.%03d" % (time.strftime("%Y-%m-%dT%H:%M:%S",
+                                      time.localtime(ms // 1000)), ms % 1000)
+
+
+def _text_endpoint(addr: str, port: int) -> str:
+    return "[%s]:%d" % (addr, port) if ":" in addr else "%s:%d" % (addr, port)
+
+
+def datagram_to_text(dec: "Decoder", data: bytes, exporter: str,
+                     stamp=text_timestamp) -> Tuple[List[str], List[str]]:
+    """Decode one datagram and return its lines as collector.pl prints them:
+    (standard output lines, standard error lines).
+
+    `stamp` returns the time at the start of a line; it is called for each
+    line.
+    """
+    flows = dec.feed(data, exporter)
+    out: List[str] = []
+    err = ["%s %s" % (stamp(), note) for note in dec.notes]
+    header = dec.last_header
+    if header is None:
+        return out, err
+    seq = " seq %d" % header["seq"] if header["seq"] is not None else ""
+    out.append("%s HEADER v.%d (%d flow%s)%s" % (
+        stamp(), header["version"], len(flows),
+        "" if len(flows) == 1 else "s", seq))
+    for flow in flows:
+        out.append(
+            "%s from %s started %s finish %s proto %d %s > %s %d packets "
+            "%d octets" % (
+                stamp(), exporter, _text_time(flow, "first"),
+                _text_time(flow, "last"), flow["pr"],
+                _text_endpoint(flow["sa"], flow["sp"]),
+                _text_endpoint(flow["da"], flow["dp"]),
+                flow["ipkt"], flow["ibyt"]))
+    return out, err
 
 
 def datagrams_to_csv(datagrams: List[Tuple[bytes, str]]) -> str:
@@ -375,26 +485,43 @@ class UdpSink:
 def collect_main() -> int:
     ap = argparse.ArgumentParser(
         description="Print NetFlow v1/v5/v9 and IPFIX flows received on a "
-                    "UDP port (CSV, nfdump column names).",
+                    "UDP port (CSV, nfdump column names; with -t the lines "
+                    "of collector.pl).",
         epilog="See also softflowd_test.py (backward compatibility test) and "
                "softflowd_bench.py (export benchmark); softflowd_test_suite.py "
                "runs all three.")
     ap.add_argument("-p", "--port", type=int, default=2055,
                     help="UDP port to listen on (default: 2055)")
     ap.add_argument("-b", "--bind", default=None,
-                    help="address to listen on (default: any)")
+                    help="address to listen on (default: 127.0.0.1, or ::1 "
+                         "with -6)")
+    ap.add_argument("-4", "--ipv4", action="store_true",
+                    help="listen on IPv4 (the default)")
     ap.add_argument("-6", "--ipv6", action="store_true",
-                    help="listen on IPv6 (default: IPv4)")
+                    help="listen on IPv6")
+    ap.add_argument("-t", "--text", action="store_true",
+                    help="print the text lines of collector.pl instead of "
+                         "CSV (errors go to standard error)")
     args = ap.parse_args()
+    if args.ipv4 and args.ipv6:
+        ap.error("The -4 and -6 are mutually exclusive")
     host = args.bind or ("::1" if args.ipv6 else "127.0.0.1")
     sink_sock = socket.socket(
         socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_DGRAM)
     sink_sock.bind((host, args.port))
     dec = Decoder()
-    print(",".join(CSV_COLUMNS), flush=True)
+    if not args.text:
+        print(",".join(CSV_COLUMNS), flush=True)
     try:
         while True:
             data, addr = sink_sock.recvfrom(65535)
+            if args.text:
+                out, err = datagram_to_text(dec, data, addr[0])
+                for line in err:
+                    print(line, file=sys.stderr, flush=True)
+                for line in out:
+                    print(line, flush=True)
+                continue
             for flow in dec.feed(data, addr[0]):
                 print(",".join(flow_to_row(flow)), flush=True)
     except KeyboardInterrupt:
