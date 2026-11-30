@@ -1,4 +1,5 @@
 sbin_PROGRAMS = softflowd softflowctl
+noinst_PROGRAMS = softflowd_collector
 COMMON = common.h convtime.h treetype.h compat/bsd/sys-tree.h\
   convtime.c compat/bsd/strlcpy.c compat/bsd/strlcat.c compat/bsd/closefrom.c\
   daemon.c
@@ -23,5 +24,6 @@ EXTRA_softflowd_SOURCES = $(STATIC_SEPARATE_SOURCES) $(NTOPNG_SOURCES) $(NTOPNG_
 softflowd_LDADD = $(STATIC_SEPARATE_OBJECTS) $(NTOPNG) $(NTOPNG_JSON) $(XXHASH_LIBS)
 softflowd_DEPENDENCIES = $(STATIC_SEPARATE_OBJECTS) $(NTOPNG) $(NTOPNG_JSON)
 softflowctl_SOURCES = softflowctl.c $(COMMON)
+softflowd_collector_SOURCES = softflowd_collector.c
 dist_man_MANS = softflowd.8 softflowctl.8
 EXTRA_DIST = softflowd.spec softflowd.init softflowd.sysconfig README.md Doxyfile

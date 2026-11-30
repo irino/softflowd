@@ -26,6 +26,7 @@ Makefile.in
 # built binaries and the per-variant copies made by tools/softflowd_bench.py
 /softflowd
 /softflowctl
+/softflowd_collector
 /softflowd-dynamic
 /softflowd-static
 /softflowd-static-separate
