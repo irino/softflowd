@@ -1,5 +1,8 @@
 use crate::common::{Flow, FlowTrackParameters, TimeVal};
-use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
+use crate::exporter::SendParameter;
+use crate::exporter::export::{ExportCtx, emit_group};
+use crate::exporter::export_template::{build_templates, put_templates};
+use std::sync::atomic::{AtomicI32, AtomicU32, AtomicUsize, Ordering};
 
 pub const IPFIX_SOFTFLOWD_V4_TEMPLATE_ID: u16 = 1024;
 pub const IPFIX_SOFTFLOWD_ICMPV4_TEMPLATE_ID: u16 = 1025;
@@ -188,6 +191,182 @@ pub fn interface_name_field(name: &str) -> [u8; INTERFACE_NAME_FIELD_LEN] {
     let n = bytes.len().min(INTERFACE_NAME_FIELD_LEN - 1);
     field[..n].copy_from_slice(&bytes[..n]);
     field
+}
+
+pub fn send_ipfix_flows(sp: &mut SendParameter, bi_flag: bool, version: u16) -> i32 {
+    let tmpls = build_templates(sp.param, bi_flag, version);
+    let num_flows = sp.flows.len();
+    if version != 9 && version != 10 {
+        return -1;
+    }
+
+    if get_pkts_until_template() <= 0 {
+        set_pkts_until_template(0);
+    }
+
+    let max_l4_payload_size = ipfix_get_max_l4_payload_size();
+    let mut num_packets = 0;
+    let mut j = 0;
+    static SEQUENCE: AtomicU32 = AtomicU32::new(1);
+    // The records of a flow are built here and copied into the packet; the buffer is
+    // used again for the next flow, not allocated for each flow.
+    let mut flow_bytes: Vec<u8> = Vec::with_capacity(256);
+
+    while j < num_flows {
+        let mut packet = Vec::with_capacity(max_l4_payload_size);
+        let _ = export_build_flow_header(&mut packet, version, sp.param);
+
+        if get_pkts_until_template() <= 0 {
+            put_templates(&mut packet, &tmpls, bi_flag, version, sp);
+            set_pkts_until_template(IPFIX_DEFAULT_TEMPLATE_INTERVAL);
+
+            if sp.target.is_loadbalance && sp.target.destinations.len() > 1 {
+                let total_len = packet.len() as u16;
+                if version == 10 {
+                    packet[2..4].copy_from_slice(&total_len.to_be_bytes());
+                    let seq = (sp.param.records_sent & 0xffffffff) as u32;
+                    packet[8..12].copy_from_slice(&seq.to_be_bytes());
+                } else {
+                    packet[2..4].copy_from_slice(&1u16.to_be_bytes());
+                    let seq = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+                    packet[12..16].copy_from_slice(&seq.to_be_bytes());
+                }
+                let _ = sp.target.send_to_every_destination(&packet);
+                packet.clear();
+                let _ = export_build_flow_header(&mut packet, version, sp.param);
+            }
+        }
+
+        let mut dh_offset: Option<usize> = None;
+        let mut last_af = 0u16;
+        let mut last_icmp_flag = -1i8;
+        let mut records = 0usize;
+        let mut last_valid = 0usize;
+        let mut i = 0usize;
+
+        while i + j < num_flows {
+            let flow = sp.flows[i + j];
+            let af = flow.key.af;
+            let icmp_flag = if valuate_icmp(flow) { 1 } else { 0 };
+
+            if dh_offset.is_none() || af != last_af || icmp_flag != last_icmp_flag {
+                if let Some(dh_off) = dh_offset {
+                    let pad = (4 - (packet.len() % 4)) % 4;
+                    if pad > 0 {
+                        packet.resize(packet.len() + pad, 0);
+                    }
+                    let set_len = (packet.len() - dh_off) as u16;
+                    packet[dh_off + 2..dh_off + 4].copy_from_slice(&set_len.to_be_bytes());
+                }
+
+                if packet.len() + 4 > max_l4_payload_size {
+                    dh_offset = None;
+                    break;
+                }
+
+                last_valid = packet.len();
+                let tmplindex = ipfix_flow_to_template_index(flow);
+                let tmpl = &tmpls[tmplindex];
+                let set_id = tmpl.template_id;
+                dh_offset = Some(packet.len());
+                packet.extend_from_slice(&set_id.to_be_bytes());
+                packet.extend_from_slice(&0u16.to_be_bytes()); // placeholder
+                last_af = af;
+                last_icmp_flag = icmp_flag;
+            }
+
+            let tmplindex = ipfix_flow_to_template_index(flow);
+            let tmpl = &tmpls[tmplindex];
+            // A flow of ICMP is never a Biflow, see build_templates().
+            let flow_bi = bi_flag && icmp_flag == 0;
+            let frecnum = if flow_bi { 1 } else { 2 };
+            let mut flow_written = 0;
+            flow_bytes.clear();
+
+            for dir in 0..frecnum {
+                if !flow_bi && flow.octets[dir] == 0 {
+                    continue;
+                }
+                let ctx = ExportCtx { sp, flow, i: dir };
+                let old_len = flow_bytes.len();
+                flow_bytes.resize(old_len + tmpl.data_len, 0);
+                let mut off = emit_group(&tmpl.fields, &mut flow_bytes, old_len, &ctx);
+                if flow_bi && dir == 0 {
+                    let bictx = ExportCtx { sp, flow, i: 1 };
+                    off = emit_group(&tmpl.bi_fields, &mut flow_bytes, off, &bictx);
+                }
+                for k in 0..sp.param.max_num_label as usize {
+                    let lbl_bytes = flow.key.mpls_labels[k].to_be_bytes();
+                    flow_bytes[off..off + 3].copy_from_slice(&lbl_bytes[1..4]);
+                    off += 3;
+                }
+                flow_written += 1;
+            }
+
+            if flow_written == 0 || packet.len() + flow_bytes.len() > max_l4_payload_size {
+                if last_valid > 0 {
+                    packet.truncate(last_valid);
+                    dh_offset = None;
+                }
+                break;
+            }
+
+            packet.extend_from_slice(&flow_bytes);
+            records += flow_written;
+            if let Some(dh_off) = dh_offset {
+                let cur_len = u16::from_be_bytes([packet[dh_off + 2], packet[dh_off + 3]]) as usize;
+                let new_len = (cur_len + flow_bytes.len()) as u16;
+                packet[dh_off + 2..dh_off + 4].copy_from_slice(&new_len.to_be_bytes());
+            }
+            last_valid = 0;
+            i += 1;
+        }
+
+        if let Some(dh_off) = dh_offset {
+            let pad = (4 - (packet.len() % 4)) % 4;
+            if pad > 0 {
+                packet.resize(packet.len() + pad, 0);
+            }
+            let set_len = (packet.len() - dh_off) as u16;
+            packet[dh_off + 2..dh_off + 4].copy_from_slice(&set_len.to_be_bytes());
+        }
+
+        sp.param.records_sent += records as u64;
+        let total_len = packet.len() as u16;
+        if version == 10 {
+            packet[2..4].copy_from_slice(&total_len.to_be_bytes());
+            let seq = (sp.param.records_sent & 0xffffffff) as u32;
+            packet[8..12].copy_from_slice(&seq.to_be_bytes());
+        } else {
+            packet[2..4].copy_from_slice(&(records as u16).to_be_bytes());
+            let seq = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+            packet[12..16].copy_from_slice(&seq.to_be_bytes());
+        }
+        if sp.target.send_multi_destinations(&packet).is_err() {
+            return -1;
+        }
+
+        num_packets += 1;
+        decrement_pkts_until_template();
+        j += i;
+    }
+
+    sp.param.flows_exported += j as u64;
+    sp.param.packets_sent += num_packets as u64;
+
+    num_packets
+}
+
+pub fn send_netflow_v9(sp: &mut SendParameter) -> i32 {
+    send_ipfix_flows(sp, false, 9)
+}
+
+pub fn send_ipfix(sp: &mut SendParameter) -> i32 {
+    send_ipfix_flows(sp, false, 10)
+}
+
+pub fn send_ipfix_bi(sp: &mut SendParameter) -> i32 {
+    send_ipfix_flows(sp, true, 10)
 }
 
 #[cfg(test)]

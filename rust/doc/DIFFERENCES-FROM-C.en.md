@@ -152,7 +152,7 @@ says what has been fixed since.
 In the decoded v9 records C shows flowEndReason (136) and flowDirection (61).
 Rust shows icmpTypeCode (32, on TCP and UDP records too) and vlanId (58) and
 neither 136 nor 61.  The Rust v9 templates list 32 and 58 and not 61 and 136
-(`src/exporter/export.rs`, `build_templates()`, the `version == 9` branch).
+(`src/exporter/export_template.rs`, `build_templates()`, the `version == 9` branch).
 What the C v9 templates contain was not read out; only the decoded records
 were compared.
 
@@ -848,7 +848,7 @@ port 53 and `127.0.0.1` port 40000) are one Biflow, as in C (RFC 5103).
 **Context**
 
 - Measured (`http.cap -v 10 -a -e 192.0.2.1`): bytes 380-383 and 400-403 of the first datagram: C `c0 00 02 01`, Rust zeros.
-- Source: `rust/src/exporter/export.rs`, `send_ipfix_flows()`: after the interface name the record gets `packet.extend_from_slice(&[0u8; 40]);` (4 + 16 + 4 + 16 bytes).  `enc_exporterAddress()` (line 253) already knows how to write the address and is not used here.  C: `enc_exporterAddress()` in `export.c` writes the first address of the right family.
+- Source: `rust/src/exporter/export_common.rs`, `send_ipfix_flows()`: after the interface name the record gets `packet.extend_from_slice(&[0u8; 40]);` (4 + 16 + 4 + 16 bytes).  `enc_exporterAddress()` (line 253) already knows how to write the address and is not used here.  C: `enc_exporterAddress()` in `export.c` writes the first address of the right family.
 - *Change:* replace the 40 zero bytes by four fields in the order of the option template (130/4, 131/16, 403/4, 404/16), each filled by the rule above.
 
 

@@ -147,7 +147,7 @@ python3 tools/softflowd_test.py --skip-cpp \
 デコードした v9 レコードで、C は flowEndReason (136) と flowDirection (61) を
 出します。Rust は icmpTypeCode (32、TCP/UDP のレコードにも出る) と vlanId (58)
 を出し、136 と 61 は出しません。Rust の v9 テンプレートは 32 と 58 を持ち、
-61 と 136 を持ちません(`src/exporter/export.rs` の `build_templates()`、
+61 と 136 を持ちません(`src/exporter/export_template.rs` の `build_templates()`、
 `version == 9` の分岐)。C の v9 テンプレートの中身は読み出していません。
 比較したのはデコード後のレコードだけです。
 
@@ -808,7 +808,7 @@ export してから終了する。
 **背景 (Context)**
 
 - 実測 (`http.cap -v 10 -a -e 192.0.2.1`): 最初のデータグラムの byte 380〜383 と 400〜403。C は `c0 00 02 01`、Rust はゼロ。
-- ソース: `rust/src/exporter/export.rs` の `send_ipfix_flows()`。interfaceName の後に `packet.extend_from_slice(&[0u8; 40]);` (4 + 16 + 4 + 16 バイト) を書いている。`enc_exporterAddress()` (253 行) はアドレスを書く方法を知っているが、ここでは使われていない。C は `export.c` の `enc_exporterAddress()` が、合う種類の最初のアドレスを書く。
+- ソース: `rust/src/exporter/export_common.rs` の `send_ipfix_flows()`。interfaceName の後に `packet.extend_from_slice(&[0u8; 40]);` (4 + 16 + 4 + 16 バイト) を書いている。`enc_exporterAddress()` (253 行) はアドレスを書く方法を知っているが、ここでは使われていない。C は `export.c` の `enc_exporterAddress()` が、合う種類の最初のアドレスを書く。
 - *変更:* 40 個のゼロを、option template の順 (130/4、131/16、403/4、404/16) の 4 フィールドに置き換え、それぞれ上の規則で埋める。
 
 

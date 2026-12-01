@@ -1,18 +1,19 @@
-use crate::common::{Flow, FlowTrackParameters, TimeVal};
+use crate::common::{Flow, FlowTrackParameters, TimeVal, cpu_clock};
 use std::net::{TcpStream, UdpSocket};
 use std::os::unix::io::{AsRawFd, RawFd};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub mod export;
 pub mod export_common;
+pub mod export_fixed;
+pub mod export_template;
 #[cfg(feature = "ntopng")]
 pub mod ntopng;
 pub mod psamp;
 
-pub use export::{
-    send_flows, send_ipfix, send_ipfix_bi, send_netflow_v1, send_netflow_v5, send_netflow_v9,
-};
 pub use export_common::ipfix_resend_template as resend_template;
+pub use export_common::{send_ipfix, send_ipfix_bi, send_netflow_v9};
+pub use export_fixed::{send_netflow_v1, send_netflow_v5};
 #[cfg(feature = "ntopng")]
 pub use ntopng::send_ntopng;
 
@@ -126,4 +127,38 @@ pub fn get_active_now(param: &FlowTrackParameters) -> TimeVal {
             tv_usec: now.subsec_micros() as i32,
         }
     }
+}
+
+pub fn send_flows(mut sp: SendParameter) -> i32 {
+    let gauge_clock = sp.param.gauge_clock;
+    let start = if gauge_clock { cpu_clock() } else { 0 };
+    let r = match sp.target.version {
+        1 => send_netflow_v1(&mut sp),
+        5 => send_netflow_v5(&mut sp),
+        9 => send_netflow_v9(&mut sp),
+        10 => {
+            if sp.param.bidirection {
+                send_ipfix_bi(&mut sp)
+            } else {
+                send_ipfix(&mut sp)
+            }
+        }
+        0x7fff0001 => {
+            #[cfg(feature = "ntopng")]
+            {
+                crate::exporter::ntopng::send_ntopng(&mut sp)
+            }
+            #[cfg(not(feature = "ntopng"))]
+            {
+                -1
+            }
+        }
+        _ => -1,
+    };
+    if gauge_clock {
+        let elapsed = cpu_clock() - start;
+        sp.param.export_clocks += elapsed as i64;
+        sp.param.export_calls += 1;
+    }
+    r
 }
