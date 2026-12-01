@@ -1,9 +1,8 @@
 #![forbid(unsafe_code)]
-use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM, SIGUSR1};
 use std::io::Write;
-use std::net::{IpAddr, ToSocketAddrs, UdpSocket};
+use std::net::{IpAddr, ToSocketAddrs};
 use std::os::unix::net::UnixListener;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -13,182 +12,23 @@ use rsoftflowd::capture::{
     CaptureStart, FileSource, PacketEvent, RawPacket, process_packet, process_raw_packet,
     setup_packet_capture, spawn_psamp_receiver,
 };
-use rsoftflowd::cli_errors::parse_daemon_args_or_exit;
+use rsoftflowd::cli_errors::{parse_daemon_args_or_exit, validate_options};
 use rsoftflowd::common::{FlowLookupMode, FlowTracker, TimeVal, TrackLevel, cpu_clock};
 use rsoftflowd::control::{
     ControlCommand, bind_control_socket, load_protocol_names, render_dump_flows, render_help,
     render_statistics, render_statistics_body, render_timeouts, spawn_control_server,
 };
+use rsoftflowd::daemon_setup::{
+    GRACEFUL_SHUTDOWN, HUP_RECEIVED, USR1_RECEIVED, drop_privileges, register_signals,
+};
 use rsoftflowd::expire::*;
 use rsoftflowd::exporter::NetflowTarget;
-use rsoftflowd::exporter::export_common::{
-    IPFIX_SOFTFLOWD_LIMIT_L4_PAYLOAD_SIZE, IPFIX_SOFTFLOWD_MIN_L4_PAYLOAD_SIZE,
-    ipfix_set_max_l4_payload_size,
-};
-use rsoftflowd::netsock::{recvsock, setup_export_targets};
+use rsoftflowd::netsock::setup_export_targets;
 use rsoftflowd::opts::{
     RsoftflowdArgs, apply_timeouts, parse_boot_time_reinit, parse_interface_spec, parse_mac_address,
 };
 use rsoftflowd::packet_parser::ParsedPacket;
 use rsoftflowd::usage::die_usage;
-
-/// Why an argument of -n is refused.  Original: options.c, `parse_hostport()`.
-enum HostPortError {
-    /// "Invalid -n argument." with the usage.
-    Invalid,
-    /// The name or the port does not resolve: the message only, without the usage.
-    NoAddresses(String),
-}
-
-fn validate_hostport(s: &str) -> Result<(), HostPortError> {
-    // C: there must be a ':', something after it, and something in the argument before it.
-    let (host, port) = match s.rfind(':') {
-        Some(idx) if idx + 1 < s.len() && !s.is_empty() => (&s[..idx], &s[idx + 1..]),
-        _ => return Err(HostPortError::Invalid),
-    };
-    // C: a numeric port that is too big for 16 bits (or for the number) is refused.
-    if port.starts_with(|c: char| c.is_ascii_digit())
-        && port.bytes().all(|b| b.is_ascii_digit())
-        && !matches!(port.parse::<u64>(), Ok(n) if n <= 65535)
-    {
-        return Err(HostPortError::Invalid);
-    }
-    let resolved = s
-        .to_socket_addrs()
-        .is_ok_and(|mut addrs| addrs.next().is_some());
-    if resolved {
-        Ok(())
-    } else {
-        Err(HostPortError::NoAddresses(format!(
-            "No addresses found for [{host}]:{port}"
-        )))
-    }
-}
-
-static GRACEFUL_SHUTDOWN: std::sync::LazyLock<Arc<AtomicBool>> =
-    std::sync::LazyLock::new(|| Arc::new(AtomicBool::new(false)));
-static HUP_RECEIVED: std::sync::LazyLock<Arc<AtomicBool>> =
-    std::sync::LazyLock::new(|| Arc::new(AtomicBool::new(false)));
-static USR1_RECEIVED: std::sync::LazyLock<Arc<AtomicBool>> =
-    std::sync::LazyLock::new(|| Arc::new(AtomicBool::new(false)));
-
-/// Register signal handlers for SIGINT, SIGTERM, SIGHUP.
-///
-/// Original: daemon.c (`register_signals()`)
-fn register_signals() {
-    let _ = signal_hook::flag::register(SIGINT, Arc::clone(&GRACEFUL_SHUTDOWN));
-    let _ = signal_hook::flag::register(SIGTERM, Arc::clone(&GRACEFUL_SHUTDOWN));
-    let _ = signal_hook::flag::register(SIGHUP, Arc::clone(&HUP_RECEIVED));
-    let _ = signal_hook::flag::register(SIGUSR1, Arc::clone(&USR1_RECEIVED));
-}
-
-/// The user that a daemon changes to, and the directory that it makes its root (the
-/// defaults of C: `PRIVDROP_USER` and `PRIVDROP_CHROOT_DIR` of softflowd.h).
-const PRIVDROP_USER: &str = "nobody";
-const PRIVDROP_CHROOT_DIR: &str = "/var/empty";
-
-/// Writes a failure of `drop_privileges()` and exits with 1, as C does.
-fn privdrop_fatal(message: String) -> ! {
-    log::error!("{message}");
-    std::process::exit(1);
-}
-
-/// Drops the privileges of root: the root directory is made `/var/empty`, the groups are the
-/// group of the user `nobody` only, and the user is `nobody`.  Any failure is fatal.  The
-/// files that the program needs after this (the source, the sockets, `/etc/protocols`, the
-/// addresses of the destinations) have to be open, or read, before.
-///
-/// As before D48, a program that is not root does not change anything (C tries and fails at
-/// the `chroot`).
-///
-/// Original: daemon_setup.c (`drop_privs()`)
-fn drop_privileges() {
-    use nix::unistd::{chdir, chroot, setgroups, setresgid, setresuid};
-
-    if !nix::unistd::geteuid().is_root() {
-        return;
-    }
-    let Some(pw) = nix::unistd::User::from_name(PRIVDROP_USER).ok().flatten() else {
-        privdrop_fatal(format!(
-            "Unable to find unprivileged user \"{PRIVDROP_USER}\""
-        ));
-    };
-    if let Err(e) = chdir(PRIVDROP_CHROOT_DIR) {
-        privdrop_fatal(format!(
-            "Unable to chdir to chroot directory \"{PRIVDROP_CHROOT_DIR}\": {}",
-            e.desc()
-        ));
-    }
-    if let Err(e) = chroot(PRIVDROP_CHROOT_DIR) {
-        privdrop_fatal(format!(
-            "Unable to chroot to directory \"{PRIVDROP_CHROOT_DIR}\": {}",
-            e.desc()
-        ));
-    }
-    if let Err(e) = chdir("/") {
-        privdrop_fatal(format!("Unable to chdir to chroot root: {}", e.desc()));
-    }
-    if let Err(e) = setgroups(&[pw.gid]) {
-        privdrop_fatal(format!("Couldn't setgroups ({}): {}", pw.gid, e.desc()));
-    }
-    if let Err(e) = setresgid(pw.gid, pw.gid, pw.gid) {
-        privdrop_fatal(format!("Couldn't set gid ({}): {}", pw.gid, e.desc()));
-    }
-    if let Err(e) = setresuid(pw.uid, pw.uid, pw.uid) {
-        privdrop_fatal(format!("Couldn't set uid ({}): {}", pw.uid, e.desc()));
-    }
-}
-
-/// Checks the options.  Returns the socket of `-R`, which C makes while it reads the options.
-fn validate_options(args: &RsoftflowdArgs) -> Option<UdpSocket> {
-    if args.max_flows < 1 {
-        die_usage("Invalid maximum flows\n\n");
-    }
-    if let Some(hl) = args.hoplimit
-        && !(0..=255).contains(&hl)
-    {
-        die_usage("Invalid hop limit\n\n");
-    }
-    if let Some(labels) = args.max_num_label
-        && !(1..=10).contains(&labels)
-    {
-        die_usage("Invalid number of MPLS label (1 to 10)\n\n");
-    }
-    if let Some(size) = args.max_l4_payload_size {
-        if !(IPFIX_SOFTFLOWD_MIN_L4_PAYLOAD_SIZE..=IPFIX_SOFTFLOWD_LIMIT_L4_PAYLOAD_SIZE)
-            .contains(&(size as usize))
-        {
-            die_usage("Invalid maximum L4 payload size\n\n");
-        }
-        ipfix_set_max_l4_payload_size(size as usize);
-    }
-
-    if let Some(ref col_str) = args.collector {
-        if col_str.is_empty() {
-            die_usage("Invalid -n argument.\n");
-        }
-        for addr_str in col_str.split(',') {
-            let addr_str = addr_str.trim();
-            if addr_str.is_empty() {
-                die_usage("Invalid -n argument.\n");
-            }
-            match validate_hostport(addr_str) {
-                Ok(()) => {}
-                Err(HostPortError::Invalid) => die_usage("Invalid -n argument.\n"),
-                Err(HostPortError::NoAddresses(msg)) => {
-                    eprintln!("{msg}");
-                    std::process::exit(1);
-                }
-            }
-        }
-    }
-    let rsock = args.recv_port.map(recvsock);
-    // C looks for the source after the options, so the errors of the options come first.
-    if args.interface.is_none() && args.pcap_file.is_none() && rsock.is_none() {
-        die_usage("-i, -r or -R option not specified.\n");
-    }
-    rsock
-}
 
 fn init_tracker(args: &RsoftflowdArgs) -> (TrackLevel, libc::clock_t, u16, FlowTracker) {
     let track_level = TrackLevel::from_name(&args.track_level)

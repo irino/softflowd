@@ -631,7 +631,7 @@ getopt_long 風の解析器) は大きな変更で、C (文言を許容する) �
   オプションは、次の語が `-` で始まっても値にする (getopt と同じ。位置引数の
   BPF フィルタは除く)。`-r` はその前の `-c` を打ち消す。clap のその他の
   エラーは終了ステータス 1 (clap の既定は 2)。
-- `rsoftflowd.rs` は C と同じ順で検査し、同じ位置で `die_usage` を使う。
+- `validate_options()` (`cli_errors.rs`) は C と同じ順で検査し、同じ位置で `die_usage` を使う。
   パケットソース未指定の検査は他のオプションの検査より後。`-n`: 空のホストは
   名前解決まで進み (`No addresses found for [host]:port`)、ポートが 65535 超か
   桁あふれなら `Invalid -n argument.`。`-t`: 汎用タイムアウトが 0 のメッセージ
@@ -742,7 +742,7 @@ Rust の 1 行目と終了ステータスは `rust/doc/CLI-PARITY-CASES.md`
 - ソース: `-r` のキャプチャスレッドは、`run_main_loop()` が
   `starting data collection` を書く (`rsoftflowd.rs:354`) より前に起動し、
   短いファイルの終わりで `Shutting down after pcap EOF` (`capture.rs:159`) を
-  書く。順序は競合で決まる。`drop_privileges()` (`rsoftflowd.rs:82`) は root の
+  書く。順序は競合で決まる。`drop_privileges()` (`daemon_setup.rs`) は root の
   ときだけログを書く。
 - 競合は root に依存しないので、CI でも失敗しうる。
 

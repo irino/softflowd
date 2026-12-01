@@ -663,7 +663,7 @@ status 1); the grammar was tested as D34; the texts were made like C on
   option that takes a value takes the next word also when it begins with `-`
   (as getopt does; the positional BPF filter is not affected); `-r` cancels an
   earlier `-c`; any other clap error exits with 1 (the default of clap is 2).
-- `rsoftflowd.rs` checks in the same order as C and uses `die_usage` at the
+- `validate_options()` (`cli_errors.rs`) checks in the same order as C and uses `die_usage` at the
   same places; the check that no packet source is given comes after the checks
   of the other options.  `-n`: an empty host goes on to the name lookup
   (`No addresses found for [host]:port`), a port above 65535 or an overflow is
@@ -780,7 +780,7 @@ program runs as root or not.
 - Source: the capture thread of `-r` is started before `run_main_loop()`
   writes `starting data collection` (`rsoftflowd.rs:354`), and it logs
   `Shutting down after pcap EOF` (`capture.rs:159`) at the end of a short
-  file: the order is a race.  `drop_privileges()` (`rsoftflowd.rs:82`) logs
+  file: the order is a race.  `drop_privileges()` (`daemon_setup.rs`) logs
   only as root.
 - The race does not depend on root, so the test can also fail in CI.
 

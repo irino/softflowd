@@ -6,8 +6,14 @@
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{CommandFactory, FromArgMatches};
 
+use crate::exporter::export_common::{
+    IPFIX_SOFTFLOWD_LIMIT_L4_PAYLOAD_SIZE, IPFIX_SOFTFLOWD_MIN_L4_PAYLOAD_SIZE,
+    ipfix_set_max_l4_payload_size,
+};
+use crate::netsock::recvsock;
 use crate::opts::RsoftflowdArgs;
 use crate::usage::{PROGNAME, die_usage, print_usage};
+use std::net::{ToSocketAddrs, UdpSocket};
 
 /// Parses the command line of rsoftflowd, and writes the errors as the C version does.
 ///
@@ -154,4 +160,88 @@ fn die_clap_error(command: &clap::Command, e: &clap::Error, argv: &[std::ffi::Os
 fn exit_with(e: &clap::Error) -> ! {
     let _ = e.print();
     std::process::exit(1);
+}
+
+/// Why an argument of -n is refused.  Original: options.c, `parse_hostport()`.
+pub enum HostPortError {
+    /// "Invalid -n argument." with the usage.
+    Invalid,
+    /// The name or the port does not resolve: the message only, without the usage.
+    NoAddresses(String),
+}
+
+pub fn validate_hostport(s: &str) -> Result<(), HostPortError> {
+    // C: there must be a ':', something after it, and something in the argument before it.
+    let (host, port) = match s.rfind(':') {
+        Some(idx) if idx + 1 < s.len() && !s.is_empty() => (&s[..idx], &s[idx + 1..]),
+        _ => return Err(HostPortError::Invalid),
+    };
+    // C: a numeric port that is too big for 16 bits (or for the number) is refused.
+    if port.starts_with(|c: char| c.is_ascii_digit())
+        && port.bytes().all(|b| b.is_ascii_digit())
+        && !matches!(port.parse::<u64>(), Ok(n) if n <= 65535)
+    {
+        return Err(HostPortError::Invalid);
+    }
+    let resolved = s
+        .to_socket_addrs()
+        .is_ok_and(|mut addrs| addrs.next().is_some());
+    if resolved {
+        Ok(())
+    } else {
+        Err(HostPortError::NoAddresses(format!(
+            "No addresses found for [{host}]:{port}"
+        )))
+    }
+}
+
+/// Checks the options.  Returns the socket of `-R`, which C makes while it reads the options.
+pub fn validate_options(args: &RsoftflowdArgs) -> Option<UdpSocket> {
+    if args.max_flows < 1 {
+        die_usage("Invalid maximum flows\n\n");
+    }
+    if let Some(hl) = args.hoplimit
+        && !(0..=255).contains(&hl)
+    {
+        die_usage("Invalid hop limit\n\n");
+    }
+    if let Some(labels) = args.max_num_label
+        && !(1..=10).contains(&labels)
+    {
+        die_usage("Invalid number of MPLS label (1 to 10)\n\n");
+    }
+    if let Some(size) = args.max_l4_payload_size {
+        if !(IPFIX_SOFTFLOWD_MIN_L4_PAYLOAD_SIZE..=IPFIX_SOFTFLOWD_LIMIT_L4_PAYLOAD_SIZE)
+            .contains(&(size as usize))
+        {
+            die_usage("Invalid maximum L4 payload size\n\n");
+        }
+        ipfix_set_max_l4_payload_size(size as usize);
+    }
+
+    if let Some(ref col_str) = args.collector {
+        if col_str.is_empty() {
+            die_usage("Invalid -n argument.\n");
+        }
+        for addr_str in col_str.split(',') {
+            let addr_str = addr_str.trim();
+            if addr_str.is_empty() {
+                die_usage("Invalid -n argument.\n");
+            }
+            match validate_hostport(addr_str) {
+                Ok(()) => {}
+                Err(HostPortError::Invalid) => die_usage("Invalid -n argument.\n"),
+                Err(HostPortError::NoAddresses(msg)) => {
+                    eprintln!("{msg}");
+                    std::process::exit(1);
+                }
+            }
+        }
+    }
+    let rsock = args.recv_port.map(recvsock);
+    // C looks for the source after the options, so the errors of the options come first.
+    if args.interface.is_none() && args.pcap_file.is_none() && rsock.is_none() {
+        die_usage("-i, -r or -R option not specified.\n");
+    }
+    rsock
 }

@@ -7,6 +7,7 @@ pub mod cli_errors;
 pub mod collector;
 pub mod common;
 pub mod control;
+pub mod daemon_setup;
 pub mod expire;
 pub mod exporter;
 pub mod netsock;
