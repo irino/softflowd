@@ -5,7 +5,7 @@ use crate::common::{
 };
 use crate::control::format_flow;
 use crate::exporter::{NetflowTarget, SendParameter, send_flows};
-use crate::stats::accumulate_stats;
+use crate::stats::update_statistics;
 
 /// Recompute when a flow expires and update its expiry event.
 ///
@@ -182,7 +182,7 @@ pub fn scan_expiries(
             if force_all {
                 flow.expiry_reason = ExpiryReason::Flush;
             }
-            accumulate_stats(tracker, &flow);
+            update_statistics(tracker, &flow);
             expired_flows.push(flow);
         }
     }

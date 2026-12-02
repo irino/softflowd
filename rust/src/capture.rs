@@ -8,7 +8,7 @@ use crate::exporter::psamp::{PsampDatagram, parse_psamp_datagram, send_psamp};
 use crate::exporter::{NetflowTarget, SendParameter, send_flows};
 use crate::opts::RsoftflowdArgs;
 use crate::packet_parser::{ParseError, ParsedPacket, datalink_supported, parse_packet_into};
-use crate::stats::accumulate_stats;
+use crate::stats::update_statistics;
 use std::net::UdpSocket;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Sender;
@@ -517,7 +517,7 @@ fn process_valid_parsed_packet(
             resident_flow.expiry_reason = ExpiryReason::Collision;
             resident_flow.flow_end_reason = FLOW_END_REASON_LACK_OF_RESOURCE;
             tracker.param.flows_force_expired += 1;
-            accumulate_stats(tracker, &resident_flow);
+            update_statistics(tracker, &resident_flow);
             let flow_refs = vec![&resident_flow];
             let sp = SendParameter {
                 flows: &flow_refs,
