@@ -9,7 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use rsoftflowd::capture::{
-    CaptureStart, FileSource, PacketEvent, RawPacket, process_packet, process_raw_packet,
+    CaptureStart, FileSource, PacketEvent, RawPacket, flow_cb, process_raw_packet,
     setup_packet_capture, spawn_psamp_receiver,
 };
 use rsoftflowd::cli_errors::{parse_daemon_args_or_exit, validate_options};
@@ -385,7 +385,7 @@ fn run_main_loop(
                                 orig_len: packet.header.len,
                                 timestamp,
                             };
-                            process_packet(
+                            flow_cb(
                                 &mut tracker,
                                 &mut scratch,
                                 &raw,

@@ -345,7 +345,7 @@ pub fn process_raw_packet(
         orig_len: raw.orig_len,
         timestamp: raw.timestamp,
     };
-    process_packet(tracker, scratch, &packet, want_v6, targets, ifidx);
+    flow_cb(tracker, scratch, &packet, want_v6, targets, ifidx);
 }
 
 /// A packet that the caller owns, read from the capture without a copy.
@@ -357,8 +357,11 @@ pub struct RawPacket<'a> {
     pub timestamp: TimeVal,
 }
 
-/// Counts and tracks one packet: the work of C's `process_packet()` callback.
-pub fn process_packet(
+/// Counts and tracks one packet.
+///
+/// Original: capture.c, `flow_cb()`.  The work of C's `process_packet()` is in
+/// `process_parsed_packet()`.
+pub fn flow_cb(
     tracker: &mut FlowTracker,
     scratch: &mut ParsedPacket,
     raw: &RawPacket<'_>,
@@ -471,7 +474,7 @@ pub fn process_parsed_packet(
     let timeval_packet = parsed.timestamp;
     tracker.param.last_packet_time = timeval_packet;
 
-    // PSAMP mode is handled by process_packet(), before the packet is parsed: the
+    // PSAMP mode is handled by flow_cb(), before the packet is parsed: the
     // parsed packet does not hold the raw packet, which is not copied for each packet.
     process_valid_parsed_packet(tracker, &parsed, targets, ifidx);
 }
