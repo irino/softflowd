@@ -4,6 +4,8 @@ use std::path::Path;
 
 #[path = "src/common.rs"]
 mod common;
+#[path = "src/flow.rs"]
+mod flow;
 #[path = "src/opts.rs"]
 mod opts;
 

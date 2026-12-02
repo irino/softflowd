@@ -10,6 +10,7 @@ pub mod control;
 pub mod daemon_setup;
 pub mod expire;
 pub mod exporter;
+pub mod flow;
 pub mod netsock;
 pub mod opts;
 pub mod packet_parser;
