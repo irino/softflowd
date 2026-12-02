@@ -419,6 +419,7 @@ pub fn parse_args_or_exit<T: Parser>() -> T {
     }
 }
 
+/// Original: `parse_ifindex()` and the split of the argument of `-i` at the colon in `parse_command_line()` (`options.c`).
 pub fn parse_interface_spec(s: &str) -> (u16, String) {
     if let Some((idx_str, name)) = s.split_once(':') {
         if !idx_str.is_empty()

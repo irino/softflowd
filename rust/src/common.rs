@@ -209,6 +209,7 @@ fn vlan_and_mac(vlan: u16, mac: &[u8; 6]) -> u64 {
 }
 
 impl std::hash::Hash for FlowKey {
+    /// Original: `flow_hash()` in `flow.c`.
     fn hash<H: Hasher>(&self, state: &mut H) {
         let depth = usize::from(self.mpls_label_depth).min(self.mpls_labels.len());
         // The fields are packed into 64 bit words: every word is a step of the hash.
@@ -306,6 +307,7 @@ impl FlowKey {
         (key, ndx)
     }
 
+    /// Original: `flow_index()` in `flow.c`.
     pub fn hash_index(&self, nbuckets: u32) -> u32 {
         use std::hash::Hash;
         let mut hasher = FlowHasher::with_seed(0);
@@ -375,6 +377,7 @@ pub struct Statistic {
 }
 
 impl Statistic {
+    /// Original: `update_statistic()` in `stats.c`.
     pub fn update(&mut self, new_val: f64, n: f64) {
         if n == 1.0 {
             self.min = new_val;
@@ -560,6 +563,7 @@ impl FlowLookupMode {
         }
     }
 
+    /// Original: `flow_lookup_name()` in `flow.c`.
     pub fn name(&self) -> &'static str {
         match self {
             FlowLookupMode::Tree => "tree",
@@ -616,6 +620,7 @@ impl FlowTracker {
         self.nbuckets = nbuckets as u32;
     }
 
+    /// Original: `flow_table_usage()` in `flow.c`.
     pub fn table_usage(&self) -> (u32, u32) {
         if self.flow_lookup == FlowLookupMode::Hash {
             let used = self

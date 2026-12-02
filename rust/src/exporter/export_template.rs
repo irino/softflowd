@@ -30,6 +30,7 @@ pub(super) struct ExportTemplate {
     pub(super) data_len: usize,
 }
 
+/// Original: `ipfix_init_templates()` in `export_template.c`, with the functions that it calls.
 pub(super) fn build_templates(
     param: &FlowTrackParameters,
     bi_flag: bool,
@@ -281,6 +282,7 @@ pub(super) fn build_templates(
     ]
 }
 
+/// Original: `ipfix_put_templates()` in `export_template.c`; the option template and the option record, which C makes in `ipfix_init_option()` and `ipfix_send_option()`, are written here too.
 pub(super) fn put_templates(
     packet: &mut Vec<u8>,
     tmpls: &[ExportTemplate; TMPLMAX],

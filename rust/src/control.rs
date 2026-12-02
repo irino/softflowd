@@ -324,6 +324,7 @@ pub fn render_statistics_body(
     out
 }
 
+/// Original: `print_timeouts()` in `stats.c`.
 pub fn render_timeouts(tracker: &FlowTracker) -> String {
     let p = &tracker.param;
     // C (stats.c): the labels are right-aligned to 22 columns.
@@ -349,6 +350,7 @@ pub fn render_help() -> &'static str {
 \tsend-template\n"
 }
 
+/// Original: `dump_flows()` in `stats.c`.
 pub fn render_dump_flows(tracker: &FlowTracker) -> String {
     let mut out = String::new();
     let now = match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {

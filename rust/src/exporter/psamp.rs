@@ -39,6 +39,7 @@ pub fn psamp_resend_template() {
     }
 }
 
+/// Original: `psamp_init_template()` in `psamp.c`.
 fn write_psamp_template(packet: &mut Vec<u8>) {
     // Set ID = 2 (IPFIX Template Set)
     packet.write_u16::<BigEndian>(2).unwrap();

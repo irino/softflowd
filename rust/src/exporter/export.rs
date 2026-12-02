@@ -261,6 +261,7 @@ pub(super) fn enc_flowDirection(dst: &mut [u8], _length: usize, ctx: &ExportCtx)
     dst[0] = ipfix_flow_direction(ctx.flow, ctx.i, ctx.sp.param);
 }
 
+/// Original: `export_emit_group_enc()` in `export.c`.
 pub(super) fn emit_group(
     fields: &[FieldSpecEncoder],
     packet: &mut [u8],
