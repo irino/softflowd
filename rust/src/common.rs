@@ -245,6 +245,7 @@ impl std::hash::Hash for FlowKey {
 
 impl FlowKey {
     // The arguments mirror the C version, which passes the same values.
+    /// Original: the canonical order of the two endpoints in `process_packet()` and `flow_swap_directions()` (`packet.c`).
     #[allow(clippy::too_many_arguments)]
     pub fn canonical(
         af: u16,
@@ -583,6 +584,7 @@ pub struct FlowTracker {
 }
 
 impl FlowTracker {
+    /// Original: `init_flowtrack()` in `flow.c`.
     pub fn new(max_flows: u32) -> Self {
         let param = FlowTrackParameters {
             max_flows,
@@ -603,6 +605,7 @@ impl FlowTracker {
         }
     }
 
+    /// Original: `flow_table_init()` in `flow.c`: the number of buckets (Rust needs no allocation).
     pub fn set_flow_lookup(&mut self, mode: FlowLookupMode) {
         self.flow_lookup = mode;
         let mut want = self.param.max_flows as u64;

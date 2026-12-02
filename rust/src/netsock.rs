@@ -5,7 +5,9 @@ use std::net::{SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
 
 /// Create the export targets and sockets.
 ///
-/// Original: netsock.c (`connsock()`), softflowd.c target setup.
+/// Original: netsock.c (`connsock()`), softflowd.c target setup, `parse_hostports()` (`options.c`),
+/// `connect_ntopng()` (`ntopng.c`) and `connect_ntopng_destinations()` (`daemon_setup.c`).  A ZeroMQ
+/// socket is closed when its `ExportSocket` is dropped (`close_ntopng()` in C).
 pub fn setup_export_targets(args: &RsoftflowdArgs, targets: &mut NetflowTarget, is_ntopng: bool) {
     if let Some(ref col_str) = args.collector {
         for addr_str in col_str.split(',') {

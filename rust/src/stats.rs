@@ -2,7 +2,7 @@ use crate::common::{ExpiryReason, Flow, FlowTracker};
 
 /// Updates the global statistics with a flow that is being expired.
 ///
-/// Original: stats.c, update_statistics()
+/// Original: stats.c, update_statistics() and update_expiry_stats()
 pub fn update_statistics(tracker: &mut FlowTracker, flow: &Flow) {
     tracker.param.flows_expired += 1;
     tracker.param.flows_pp[flow.key.protocol as usize % 256] += 1;

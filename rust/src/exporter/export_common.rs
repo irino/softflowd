@@ -193,6 +193,8 @@ pub fn interface_name_field(name: &str) -> [u8; INTERFACE_NAME_FIELD_LEN] {
     field
 }
 
+/// Original: `send_ipfix_flows()` in `export_common.c`; the loop that writes a flow is
+/// `ipfix_flow_to_flowset()` of `export_template.c`.
 pub fn send_ipfix_flows(sp: &mut SendParameter, bi_flag: bool, version: u16) -> i32 {
     let tmpls = build_templates(sp.param, bi_flag, version);
     let num_flows = sp.flows.len();
