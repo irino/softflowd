@@ -3,8 +3,8 @@ use crate::common::{
     FLOW_END_REASON_IDLE_TIMEOUT, FLOW_END_REASON_LACK_OF_RESOURCE, Flow, FlowKey, FlowLookupMode,
     FlowTracker,
 };
-use crate::control::format_flow;
 use crate::exporter::{NetflowTarget, SendParameter, send_flows};
+use crate::format::format_flow;
 use crate::stats::update_statistics;
 
 /// Recompute when a flow expires and update its expiry event.
