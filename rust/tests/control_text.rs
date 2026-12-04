@@ -1,7 +1,7 @@
 //! Texts of the control socket replies that must be the same as in C (D28).
 
 use rsoftflowd::common::FlowTracker;
-use rsoftflowd::control::{render_statistics, render_timeouts};
+use rsoftflowd::stats::{render_statistics, render_timeouts};
 
 #[test]
 fn test_d28_timeouts_text_is_right_aligned_like_c() {

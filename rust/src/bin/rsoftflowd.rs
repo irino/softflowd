@@ -14,10 +14,7 @@ use rsoftflowd::capture::{
 };
 use rsoftflowd::cli_errors::{parse_daemon_args_or_exit, validate_options};
 use rsoftflowd::common::{FlowLookupMode, FlowTracker, TimeVal, TrackLevel, cpu_clock};
-use rsoftflowd::control::{
-    ControlCommand, bind_control_socket, load_protocol_names, render_dump_flows, render_help,
-    render_statistics, render_statistics_body, render_timeouts, spawn_control_server,
-};
+use rsoftflowd::control::{ControlCommand, bind_control_socket, render_help, spawn_control_server};
 use rsoftflowd::daemon_setup::{
     GRACEFUL_SHUTDOWN, HUP_RECEIVED, USR1_RECEIVED, drop_privileges, register_signals,
 };
@@ -28,6 +25,10 @@ use rsoftflowd::opts::{
     RsoftflowdArgs, apply_timeouts, parse_boot_time_reinit, parse_interface_spec, parse_mac_address,
 };
 use rsoftflowd::packet_parser::ParsedPacket;
+use rsoftflowd::stats::{
+    load_protocol_names, render_dump_flows, render_statistics, render_statistics_body,
+    render_timeouts,
+};
 use rsoftflowd::usage::die_usage;
 
 fn init_tracker(args: &RsoftflowdArgs) -> (TrackLevel, libc::clock_t, u16, FlowTracker) {

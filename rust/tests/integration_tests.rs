@@ -601,19 +601,19 @@ fn test_psamp_sequence_numbers_first_20() {
 #[test]
 fn test_control_rendering() {
     let tracker = rsoftflowd::common::FlowTracker::new(1024);
-    let stats = rsoftflowd::control::render_statistics(&tracker, Some((100, 5, 2)));
+    let stats = rsoftflowd::stats::render_statistics(&tracker, Some((100, 5, 2)));
     assert!(stats.contains("Number of active flows:"));
     assert!(stats.contains("Packets received by libpcap: 100"));
     assert!(stats.contains("Packets dropped by libpcap: 5"));
     assert!(stats.contains("Packets dropped by interface: 2"));
 
-    let timeouts = rsoftflowd::control::render_timeouts(&tracker);
+    let timeouts = rsoftflowd::stats::render_timeouts(&tracker);
     assert!(timeouts.contains("TCP timeout:"));
 
     let help = rsoftflowd::control::render_help();
     assert!(help.contains("Valid control words are:"));
 
-    let dump = rsoftflowd::control::render_dump_flows(&tracker);
+    let dump = rsoftflowd::stats::render_dump_flows(&tracker);
     assert_eq!(dump, "");
 }
 
@@ -632,7 +632,7 @@ fn test_flow_lookup_modes() {
     tracker.set_flow_lookup(rsoftflowd::common::FlowLookupMode::Hash);
     assert!(tracker.nbuckets >= 2048);
 
-    let stats = rsoftflowd::control::render_statistics(&tracker, Some((10, 0, 0)));
+    let stats = rsoftflowd::stats::render_statistics(&tracker, Some((10, 0, 0)));
     assert!(stats.contains("Flow table: hash"));
 }
 
@@ -671,7 +671,7 @@ fn test_packet_counters() {
     tracker.param.bad_packets = 5;
     tracker.param.total_packets = 5;
 
-    let stats = rsoftflowd::control::render_statistics(&tracker, Some((10, 0, 0)));
+    let stats = rsoftflowd::stats::render_statistics(&tracker, Some((10, 0, 0)));
     assert!(stats.contains("Ignored packets: 10 (5 non-IP, 5 too short)"));
     assert!(stats.contains("Packets processed: 5"));
 }
