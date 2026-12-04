@@ -6,6 +6,7 @@ use crate::expire::update_flow_expiry;
 use crate::exporter::export_common::ipfix_get_max_l4_payload_size;
 use crate::exporter::psamp::{PsampDatagram, parse_psamp_datagram, send_psamp};
 use crate::exporter::{NetflowTarget, SendParameter, send_flows};
+use crate::format::format_flow_brief;
 use crate::opts::RsoftflowdArgs;
 use crate::packet_parser::{ParseError, ParsedPacket, datalink_supported, parse_packet_into};
 use crate::stats::update_statistics;
@@ -546,6 +547,7 @@ fn process_valid_parsed_packet(
             }
             resident_flow.expiry_reason = ExpiryReason::Collision;
             resident_flow.flow_end_reason = FLOW_END_REASON_LACK_OF_RESOURCE;
+            log::debug!("COLLISION {}", format_flow_brief(&resident_flow));
             tracker.param.flows_force_expired += 1;
             update_statistics(tracker, &resident_flow);
             let flow_refs = vec![&resident_flow];
@@ -607,6 +609,7 @@ fn process_valid_parsed_packet(
 
             // Set expiry
             update_flow_expiry(&mut tracker.expiries, &tracker.param, &mut flow);
+            log::debug!("ADD FLOW {}", format_flow_brief(&flow));
             tracker.flows.insert(key, flow);
         }
     }

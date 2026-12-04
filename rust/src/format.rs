@@ -51,3 +51,23 @@ pub fn format_flow(flow: &Flow) -> String {
         format_ethermac(&flow.key.ethermac[1])
     )
 }
+
+/// A short text of a flow, for the debug log: `ADD FLOW` and `COLLISION`.
+///
+/// Original: `format_flow_brief()` in `format.c`.
+pub fn format_flow_brief(flow: &Flow) -> String {
+    let key = &flow.key;
+    format!(
+        "seq:{} [{}]:{} <> [{}]:{} proto:{} vlan>:{} vlan<:{}  ether:{} <> {} ",
+        flow.flow_seq,
+        key.addr[0],
+        key.port[0],
+        key.addr[1],
+        key.port[1],
+        key.protocol,
+        key.vlanid[0],
+        key.vlanid[1],
+        format_ethermac(&key.ethermac[0]),
+        format_ethermac(&key.ethermac[1])
+    )
+}

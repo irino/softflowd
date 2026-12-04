@@ -134,7 +134,13 @@ fn init_tracker(args: &RsoftflowdArgs) -> (TrackLevel, libc::clock_t, u16, FlowT
     }
     if let Some(ref boot_reinit) = args.boot_time_reinit {
         match parse_boot_time_reinit(boot_reinit) {
-            Ok(v) => tracker.param.boot_time_reinit = v,
+            Ok(v) => {
+                tracker.param.boot_time_reinit = v;
+                // C shows it only when -D comes before -I on the command line.
+                if args.debug {
+                    eprintln!("boot_time_reinit is {v} seconds.");
+                }
+            }
             Err(msg) => die_usage(&format!("{msg}\n")),
         }
     }
@@ -318,9 +324,11 @@ fn run_main_loop(
                     std::process::exit(1); // as C, see Shutdown
                 }
                 ControlCommand::DebugPlus { resp } => {
+                    log::set_max_level(log::LevelFilter::Debug);
                     let _ = resp.send(format!("{}Debug level increased.\n", prefix));
                 }
                 ControlCommand::DebugMinus { resp } => {
+                    log::set_max_level(log::LevelFilter::Info);
                     let _ = resp.send(format!("{}Debug level decreased.\n", prefix));
                 }
                 ControlCommand::StartGather { resp } => {
@@ -664,6 +672,11 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "Could not auto-detect MAC address of {dev}; flowDirection will use canonical ordering"
             );
         }
+    }
+
+    // As C: after the flow table is sized, and before the daemon forks.
+    if args.debug {
+        tracker.flow_table_report();
     }
 
     daemonize_and_init_log(&args);

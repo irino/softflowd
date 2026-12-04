@@ -233,6 +233,7 @@ pub fn send_ipfix_flows(sp: &mut SendParameter, bi_flag: bool, version: u16) -> 
                     let seq = SEQUENCE.fetch_add(1, Ordering::Relaxed);
                     packet[12..16].copy_from_slice(&seq.to_be_bytes());
                 }
+                log::debug!("Sending flow packet len = {}", packet.len());
                 let _ = sp.target.send_to_every_destination(&packet);
                 packet.clear();
                 let _ = export_build_flow_header(&mut packet, version, sp.param);
@@ -319,6 +320,18 @@ pub fn send_ipfix_flows(sp: &mut SendParameter, bi_flag: bool, version: u16) -> 
                 let cur_len = u16::from_be_bytes([packet[dh_off + 2], packet[dh_off + 3]]) as usize;
                 let new_len = (cur_len + flow_bytes.len()) as u16;
                 packet[dh_off + 2..dh_off + 4].copy_from_slice(&new_len.to_be_bytes());
+                // As C: the set ID is shown as the host reads the two octets of the packet, and the
+                // length of the set includes its header of 4 octets.
+                log::debug!(
+                    "Flow {}/{}: r {} offset {} ie {:04x} len {}(0x{:04x})",
+                    flow_written,
+                    i,
+                    j,
+                    packet.len(),
+                    u16::from_ne_bytes([packet[dh_off], packet[dh_off + 1]]),
+                    new_len + 4,
+                    new_len + 4
+                );
             }
             last_valid = 0;
             i += 1;
@@ -344,6 +357,7 @@ pub fn send_ipfix_flows(sp: &mut SendParameter, bi_flag: bool, version: u16) -> 
             let seq = SEQUENCE.fetch_add(1, Ordering::Relaxed);
             packet[12..16].copy_from_slice(&seq.to_be_bytes());
         }
+        log::debug!("Sending flow packet len = {}", packet.len());
         if sp.target.send_multi_destinations(&packet).is_err() {
             return -1;
         }

@@ -214,6 +214,7 @@ fn send_fixed_packet(sp: &mut SendParameter, packet: &mut [u8], offset: usize, c
     sp.param.records_sent += count as u64;
     let count_bytes = count.to_be_bytes();
     packet[2..4].copy_from_slice(&count_bytes);
+    log::debug!("Sending flow packet len = {offset}");
     if sp
         .target
         .send_multi_destinations(&packet[..offset])

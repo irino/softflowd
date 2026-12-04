@@ -322,6 +322,35 @@ impl FlowTracker {
         self.nbuckets = nbuckets as u32;
     }
 
+    /// Prints how the flow table is sized (debug mode, `-D`).
+    ///
+    /// Original: `flow_table_report()` in `flow.c`.  C also tells how many bytes the bucket array
+    /// takes; Rust has no bucket array (the buckets only tell how the flows are spread, for the
+    /// statistics), so the second line says that, and the sizes of the third line are those of
+    /// the Rust structures.
+    pub fn flow_table_report(&self) {
+        eprintln!(
+            "Flow table: mode={} buckets={} (max_flows={}{})",
+            self.flow_lookup.name(),
+            self.nbuckets,
+            self.param.max_flows,
+            if self.nbuckets == 1 << 24 {
+                ", at the cap"
+            } else {
+                ""
+            }
+        );
+        eprintln!("Flow table: no bucket array (the buckets only tell how the flows are spread)");
+        let (flow, expiry) = (
+            std::mem::size_of::<Flow>(),
+            std::mem::size_of::<ExpiryKey>(),
+        );
+        eprintln!(
+            "Flow table: flows at max_flows: {} bytes (FLOW {flow} + EXPIRY {expiry} each)",
+            self.param.max_flows as usize * (flow + expiry)
+        );
+    }
+
     /// Original: `flow_table_usage()` in `flow.c`.
     pub fn table_usage(&self) -> (u32, u32) {
         if self.flow_lookup == FlowLookupMode::Hash {
