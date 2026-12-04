@@ -357,6 +357,33 @@ pub struct RawPacket<'a> {
     pub timestamp: TimeVal,
 }
 
+/// Auto-detects the MAC address of an interface, for the direction of the flows (`-H`).
+///
+/// It is `None` for an interface that has no Ethernet address, as a tunnel or the "any"
+/// interface (and for a name that is not an interface).
+///
+/// Original: capture.c, `get_interface_mac()`.
+pub fn get_interface_mac(ifname: &str) -> Option<[u8; 6]> {
+    let interfaces = nix::ifaddrs::getifaddrs().ok()?;
+    for interface in interfaces {
+        if interface.interface_name != ifname {
+            continue;
+        }
+        let Some(link) = interface.address.as_ref().and_then(|a| a.as_link_addr()) else {
+            continue;
+        };
+        // As C on Linux: only an interface of the type Ethernet (ARPHRD_ETHER).
+        #[cfg(target_os = "linux")]
+        if link.hatype() != 1 {
+            continue;
+        }
+        if let Some(mac) = link.addr() {
+            return Some(mac);
+        }
+    }
+    None
+}
+
 /// Counts and tracks one packet.
 ///
 /// Original: capture.c, `flow_cb()`.  The work of C's `process_packet()` is in

@@ -9,8 +9,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use rsoftflowd::capture::{
-    CaptureStart, FileSource, PacketEvent, RawPacket, flow_cb, process_raw_packet,
-    setup_packet_capture, spawn_psamp_receiver,
+    CaptureStart, FileSource, PacketEvent, RawPacket, flow_cb, get_interface_mac,
+    process_raw_packet, setup_packet_capture, spawn_psamp_receiver,
 };
 use rsoftflowd::cli_errors::{parse_daemon_args_or_exit, validate_options};
 use rsoftflowd::common::{FlowLookupMode, FlowTracker, TimeVal, TrackLevel, cpu_clock};
@@ -20,6 +20,7 @@ use rsoftflowd::daemon_setup::{
 };
 use rsoftflowd::expire::*;
 use rsoftflowd::exporter::NetflowTarget;
+use rsoftflowd::format::format_ethermac;
 use rsoftflowd::netsock::setup_export_targets;
 use rsoftflowd::opts::{
     RsoftflowdArgs, apply_timeouts, parse_boot_time_reinit, parse_interface_spec, parse_mac_address,
@@ -641,6 +642,29 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
                 &GRACEFUL_SHUTDOWN,
             )
         };
+
+    // As C: with ethernet-level tracking and no -H, the direction MAC is that of the capture
+    // interface.
+    if track_level >= TrackLevel::FullVlanEther
+        && !tracker.param.direction_mac_set
+        && let Some(ref dev) = capture_dev
+    {
+        if let Some(mac) = get_interface_mac(dev) {
+            tracker.param.direction_mac = Some(mac);
+            tracker.param.direction_mac_set = true;
+            if args.debug {
+                eprintln!(
+                    "Auto-detected direction MAC {} from interface {}",
+                    format_ethermac(&mac),
+                    dev
+                );
+            }
+        } else if args.debug {
+            eprintln!(
+                "Could not auto-detect MAC address of {dev}; flowDirection will use canonical ordering"
+            );
+        }
+    }
 
     daemonize_and_init_log(&args);
     let pidfile_path = resolve_and_write_pidfile(&args);
