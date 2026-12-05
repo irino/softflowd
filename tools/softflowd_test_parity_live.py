@@ -774,7 +774,8 @@ def parity_start_order(a_daemon: str, b_daemon: str, ctl_a: Optional[str], ctl_b
     return ok
 
 
-PARITY_MAC_ADDRESSES = [
+# The values of -H, valid and not (hardware addresses written in the ways that C accepts or refuses).
+PARITY_H_OPTION_VALUES = [
     "02:00:00:00:00:01", "AA:BB:CC:DD:EE:FF", "aa:Bb:cC:dD:eE:Ff", "1:2:3:4:5:6", "02:00:00:00:00:0",
     "02-00-00-00-00-01", "1-2-3-4-5-6", "aa:bb-cc:dd-ee:ff", "aa:bb:cc:dd:ee", "aa:bb:cc:dd:ee:ff:00",
     "aa:bb:cc:dd:ee:ff:gg", "aa:bb:cc:dd:ee:ff-", "aa:bb:cc:dd:ee:ff:", "aa:bb:cc:dd:ee:ff ",
@@ -841,7 +842,7 @@ def parity_strict_options(a_daemon: str, b_daemon: str, pcap: str) -> bool:
     the interface index that is exported (an index of -i idx:interface is used as it is)."""
     ok = True
     for name, args_of, values in (
-            ("-H", lambda v: ["-H", v], PARITY_MAC_ADDRESSES),
+            ("-H", lambda v: ["-H", v], PARITY_H_OPTION_VALUES),
             ("-t udp=", lambda v: ["-t", "udp=" + v], PARITY_TIMEOUT_VALUES)):
         different = []
         for value in values:
