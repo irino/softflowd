@@ -191,9 +191,6 @@ Run tools/softflowd_test.py --help for details.
 
 See tools/README.md for the files in tools/ and how they depend on each other.
 
-The old shell script tools/deprecated/benchmark_export.sh is deprecated: it
-is only a thin wrapper of the bench subcommand.
-
 ## Licensing
 
 Softflowd is licensed under a two-term BSD license (see the source

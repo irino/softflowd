@@ -256,7 +256,6 @@ the value that the name had at the import.
 | `compare_expiry_stats.sh` | Compares the expiry statistics of the stable softflowd and of this tree on pcaps with a small flow table. |
 | `check-bsd-compat.sh` | Compile check on Linux of what the OpenBSD job of the CI sees. |
 | `deprecated/collector.pl` | The old Perl collector (NetFlow v1 and v5 only); use one of the collectors of "Flow collectors". |
-| `deprecated/benchmark_export.sh` | Wrapper of `softflowd_bench.py` for old command lines. |
 
 ## Usage
 
