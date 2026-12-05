@@ -24,7 +24,7 @@
 | `daemon_setup.c` | `sighand_graceful_shutdown` | `~` | `daemon_setup.rs:register_signals` |  |
 | `daemon_setup.c` | `sighand_log_stats` | `~` | `daemon_setup.rs:register_signals` |  |
 | `daemon_setup.c` | `sighand_hup` | `~` | `daemon_setup.rs:register_signals` |  |
-| `daemon_setup.c` | `sighand_other` | `N` |  | C は SIGSEGV を記録して終了する。Rust には同等のハンドラがない |
+| `daemon_setup.c` | `sighand_other` | `N` |  | C は SIGSEGV を記録して終了する。Rust にはない。unsafe が必要 (D59) |
 | `daemon_setup.c` | `drop_privs` | `~` | `daemon_setup.rs:drop_privileges` |  |
 | `daemon_setup.c` | `connect_ntopng_destinations` | `~` | `netsock.rs:setup_export_targets` |  |
 | `expire.c` | `flow_update_expiry` | `~` | `expire.rs:update_flow_expiry` |  |

@@ -24,7 +24,7 @@ Each function of the C sources in the top-level directory (without `softflowctl.
 | `daemon_setup.c` | `sighand_graceful_shutdown` | `~` | `daemon_setup.rs:register_signals` |  |
 | `daemon_setup.c` | `sighand_log_stats` | `~` | `daemon_setup.rs:register_signals` |  |
 | `daemon_setup.c` | `sighand_hup` | `~` | `daemon_setup.rs:register_signals` |  |
-| `daemon_setup.c` | `sighand_other` | `N` |  | C logs and exits on SIGSEGV; Rust has no such handler |
+| `daemon_setup.c` | `sighand_other` | `N` |  | C logs and exits on SIGSEGV; Rust has none: it needs unsafe (D59) |
 | `daemon_setup.c` | `drop_privs` | `~` | `daemon_setup.rs:drop_privileges` |  |
 | `daemon_setup.c` | `connect_ntopng_destinations` | `~` | `netsock.rs:setup_export_targets` |  |
 | `expire.c` | `flow_update_expiry` | `~` | `expire.rs:update_flow_expiry` |  |
