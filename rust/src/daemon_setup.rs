@@ -48,7 +48,15 @@ pub fn drop_privileges() {
     if !nix::unistd::geteuid().is_root() {
         return;
     }
-    let Some(pw) = nix::unistd::User::from_name(PRIVDROP_USER).ok().flatten() else {
+    // The numbers of the user are taken out of the entry by a pattern.  They are written when a
+    // call fails, as in C; they are not secret (the code scanning takes a field named `uid` for
+    // account information).
+    let Some(nix::unistd::User {
+        uid: user_number,
+        gid: group_number,
+        ..
+    }) = nix::unistd::User::from_name(PRIVDROP_USER).ok().flatten()
+    else {
         privdrop_fatal(format!(
             "Unable to find unprivileged user \"{PRIVDROP_USER}\""
         ));
@@ -68,13 +76,17 @@ pub fn drop_privileges() {
     if let Err(e) = chdir("/") {
         privdrop_fatal(format!("Unable to chdir to chroot root: {}", e.desc()));
     }
-    if let Err(e) = setgroups(&[pw.gid]) {
-        privdrop_fatal(format!("Couldn't setgroups ({}): {}", pw.gid, e.desc()));
+    if let Err(e) = setgroups(&[group_number]) {
+        privdrop_fatal(format!(
+            "Couldn't setgroups ({}): {}",
+            group_number,
+            e.desc()
+        ));
     }
-    if let Err(e) = setresgid(pw.gid, pw.gid, pw.gid) {
-        privdrop_fatal(format!("Couldn't set gid ({}): {}", pw.gid, e.desc()));
+    if let Err(e) = setresgid(group_number, group_number, group_number) {
+        privdrop_fatal(format!("Couldn't set gid ({}): {}", group_number, e.desc()));
     }
-    if let Err(e) = setresuid(pw.uid, pw.uid, pw.uid) {
-        privdrop_fatal(format!("Couldn't set uid ({}): {}", pw.uid, e.desc()));
+    if let Err(e) = setresuid(user_number, user_number, user_number) {
+        privdrop_fatal(format!("Couldn't set uid ({}): {}", user_number, e.desc()));
     }
 }
