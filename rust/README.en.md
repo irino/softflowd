@@ -12,9 +12,9 @@ tracks network flows. The flows are exported as NetFlow version 1, 5, 9 or 10
 hosts.
 
 The C version in the parent directory is the reference: the Rust version
-follows it (command line, exported datagrams, control socket). Where the Rust
-version still differs, the differences are listed and tracked in
-[doc/DIFFERENCES-FROM-C.en.md](doc/DIFFERENCES-FROM-C.en.md). The version
+follows it (command line, exported datagrams, control socket). The few
+differences that remain are in
+[Differences from the C version](#differences-from-the-c-version). The version
 number (`0.1.0`) is independent of the C and the C++ versions.
 
 ## Companion Project: NetFlow Collector
@@ -70,13 +70,39 @@ git config core.hooksPath .githooks
 The hook also keeps its earlier check of the clang-format of the staged C
 changes. `git commit --no-verify` skips it for one commit; CI still runs.
 
+## Differences from the C version
+
+With the same command line the Rust version exports the same datagrams as the
+C version (compared byte for byte with `tools/softflowd_test_parity.py`), and
+it follows the log lines, the statistics and the control socket. What differs is
+listed here, each with the ID of its row in
+[doc/DIFFERENCES-FROM-C.en.md](doc/DIFFERENCES-FROM-C.en.md), where the way it
+was found and checked is written.
+
+| Item | C version | Rust version |
+|---|---|---|
+| `-n` with more than 16 destinations (D52) | The first 16 are used, the others are ignored without an error. | All are used. |
+| A space around the comma of `-n`, as in `127.0.0.1:9, 127.0.0.1:10` (D53) | Refused. | The spaces are removed. |
+| An option that is given twice with a wrong first value: `-m 0 -m 5`, `-x 99 -x 2`, `-L 300 -L 5`, `-H zz -H aa:bb:cc:dd:ee:ff` (D54) | The wrong value is refused at once. | Only the last value of these four options is checked (clap). |
+| `-M`, the threads (D57) | A packet thread, and a thread for every export; the order of the datagrams is not kept. | One export thread for all the exports; the datagrams are the same, and in the same order, as without `-M`. The `statistics` of the control socket do not count the batches that are still queued. The packets are always read in a thread of their own, with or without `-M`. PSAMP is sent from the packet path, as in C. |
+| SIGSEGV in a daemon (D59) | Logs `Exiting immediately on unexpected signal 11` and exits with status 0. | No handler: it cannot be written without `unsafe`, which the crates forbid (`#![forbid(unsafe_code)]`). |
+| A daemon of root (D48) | The user, the groups and the root directory are the same in both. `statistics` writes `Unknown (N)` for the protocols, because the name service cannot be loaded in the root directory. A program that is not root tries the `chroot` and exits with 1 (`Unable to chroot`). `--with-chrootdir` sets the directory. | The same user, groups and root directory. `statistics` writes the names of the protocols. A program that is not root changes nothing. The user (`nobody`) and the directory (`/var/empty`) are fixed. |
+| `-v ntopng-json` (D4) | `./configure --enable-ntopng-json` (with `--enable-ntopng`). | Not implemented. `-v ntopng` is built with `cargo build --features ntopng`. |
+
+More documents in `doc/`: the record of every difference that was found, fixed
+or kept ([DIFFERENCES-FROM-C.en.md](doc/DIFFERENCES-FROM-C.en.md)); the
+function of the Rust source that does the work of each function of the C source
+([c-rust-correspondence.en.md](doc/c-rust-correspondence.en.md)); and the wrong
+command lines that both versions refuse
+([CLI-PARITY-CASES.md](doc/CLI-PARITY-CASES.md)).
+
 ## Comparison with the C version
 
 The tools are in `../tools` (Python, standard library only; see
 [../tools/README.md](../tools/README.md)). They need the C version built in the
 top directory (`autoreconf -if; ./configure; make`, see `../README.md`) and
 the Rust version built as above. Run them from the top directory. The commands
-and the list of differences are in
+and the record of the differences that were found are in
 [doc/DIFFERENCES-FROM-C.en.md](doc/DIFFERENCES-FROM-C.en.md).
 
 **The gate** runs `cargo fmt --check`, `cargo clippy` and `cargo test` and the

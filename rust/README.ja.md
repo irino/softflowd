@@ -13,9 +13,8 @@
 対応しています。
 
 親ディレクトリの C 版が基準で、Rust 版はそれに合わせます(コマンドライン、
-エクスポートするデータグラム、制御ソケット)。まだ違う点は、
-[doc/DIFFERENCES-FROM-C.ja.md](doc/DIFFERENCES-FROM-C.ja.md) に一覧にして
-追跡しています。バージョン番号 (`0.1.0`) は C 版・C++ 版とは独立です。
+エクスポートするデータグラム、制御ソケット)。残っている少数の違いは
+[C 版との違い](#c-版との違い) にあります。バージョン番号 (`0.1.0`) は C 版・C++ 版とは独立です。
 
 ## 関連プロジェクト: NetFlow コレクタ
 
@@ -71,13 +70,37 @@ git config core.hooksPath .githooks
 そのまま行います。`git commit --no-verify` で 1 回の commit だけ省略できます。
 CI は実行されます。
 
+## C 版との違い
+
+同じコマンドラインなら、Rust 版は C 版と同じデータグラムをエクスポートします
+(`tools/softflowd_test_parity.py` でバイト単位に比較)。ログの行、統計、
+制御ソケットも C 版に合わせています。違う点を次に挙げます。各項目に、
+[doc/DIFFERENCES-FROM-C.ja.md](doc/DIFFERENCES-FROM-C.ja.md) の行の ID を付けました。
+見つけ方と確認の方法は、その行にあります。
+
+| 項目 | C 版 | Rust 版 |
+|---|---|---|
+| 17 個以上の宛先を指定した `-n` (D52) | 先頭の 16 個を使い、残りはエラーなしで無視する。 | すべて使う。 |
+| `-n` のコンマの前後の空白。例: `127.0.0.1:9, 127.0.0.1:10` (D53) | 拒否する。 | 空白を取り除く。 |
+| 同じオプションを2回指定し、最初の値が誤っている場合: `-m 0 -m 5`、`-x 99 -x 2`、`-L 300 -L 5`、`-H zz -H aa:bb:cc:dd:ee:ff` (D54) | 誤った値をその場で拒否する。 | この4つのオプションは最後の値だけを検査する (clap)。 |
+| `-M` のスレッド (D57) | パケットのスレッドと、エクスポートごとのスレッド。データグラムの順序は保たれない。 | 全エクスポートで1本のエクスポートスレッド。データグラムは `-M` なしと同じで、順序も同じ。制御ソケットの `statistics` は、キューに残っているバッチを数えない。パケットは `-M` に関係なく常に専用のスレッドで読む。PSAMP は C 版と同じくパケットの経路から送る。 |
+| デーモンでの SIGSEGV (D59) | `Exiting immediately on unexpected signal 11` を記録し、終了ステータス 0 で終了する。 | ハンドラなし。`unsafe` なしでは書けず、クレートは `unsafe` を禁止している (`#![forbid(unsafe_code)]`)。 |
+| root のデーモン (D48) | ユーザー、グループ、ルートディレクトリは両者で同じ。`statistics` はプロトコル名を `Unknown (N)` と書く (ルートディレクトリの中ではネームサービスを読み込めないため)。root でないプログラムは `chroot` を試み、`Unable to chroot` で終了ステータス 1 になる。`--with-chrootdir` でディレクトリを指定できる。 | ユーザー、グループ、ルートディレクトリは同じ。`statistics` はプロトコル名を書く。root でないプログラムは何も変えない。ユーザー (`nobody`) とディレクトリ (`/var/empty`) は固定。 |
+| `-v ntopng-json` (D4) | `./configure --enable-ntopng-json` (`--enable-ntopng` と併用)。 | 未実装。`-v ntopng` は `cargo build --features ntopng` でビルドする。 |
+
+`doc/` にあるほかの文書: 見つけた差分とその修正・許容の記録
+([DIFFERENCES-FROM-C.ja.md](doc/DIFFERENCES-FROM-C.ja.md))、C のソースの各関数の
+処理を行う Rust のソースの関数
+([c-rust-correspondence.ja.md](doc/c-rust-correspondence.ja.md))、両方が拒否する誤った
+コマンドライン ([CLI-PARITY-CASES.md](doc/CLI-PARITY-CASES.md))。
+
 ## C 版との比較
 
 ツールは `../tools` にあります(Python、標準ライブラリのみ。
 [../tools/README.md](../tools/README.md) を見てください)。最上位ディレクトリで
 C 版をビルドし(`autoreconf -if; ./configure; make`、`../README.md` を参照)、
 上記のとおり Rust 版もビルドしておく必要があります。実行は最上位ディレクトリから
-行います。コマンドと違いの一覧は
+行います。コマンドと、見つけた違いの記録は
 [doc/DIFFERENCES-FROM-C.ja.md](doc/DIFFERENCES-FROM-C.ja.md) にあります。
 
 **ゲート**は `cargo fmt --check`、`cargo clippy`、`cargo test` と、2 つのビルドの

@@ -46,6 +46,8 @@
 - Patches are numbered (`git format-patch`), and the number is the one used in `doc/DIFFERENCES-FROM-C.*.md`.
 - A patch that fixes a difference updates its row in `doc/DIFFERENCES-FROM-C.en.md` and `.ja.md`
   (status, patch number and subject, date of the check).
+- A difference that is kept on purpose (status `accepted`) is also written in the section
+  "Differences from the C version" of `README.en.md` and `README.ja.md`.
 
 ## Directory
 |Directory|Description                                                              |
