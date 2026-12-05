@@ -289,6 +289,7 @@ fn run_main_loop(
             match cmd {
                 ControlCommand::Statistics { resp } => {
                     let st = *pcap_stats.lock().unwrap();
+                    rsoftflowd::exporter::export_worker::merge_counters(&mut tracker.param);
                     let stats_str = render_statistics(&tracker, st);
                     let _ = resp.send(format!("{}{}", prefix, stats_str));
                 }
@@ -516,6 +517,8 @@ fn run_main_loop(
                 log::warn!("Shutting down on user request");
                 flush_all_flows(&mut tracker, &targets, if_index);
             }
+            // -M: everything that was handed over is sent before the counters are read.
+            rsoftflowd::exporter::export_worker::finish(&mut tracker.param);
             // As C: the statistics go to stdout only when a file is read (-r),
             // not at the end of a live capture.
             if pcap_file_mode {
@@ -716,7 +719,11 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     // As C: the boot time (SysUptime) is the time of the start of the main loop.
     tracker.param.system_boot_time = TimeVal::now();
-    // The threads are started here, after the fork of the daemonization.
+    // The threads are started here, after the fork of the daemonization.  With -M the export
+    // thread takes the sockets (PSAMP sends from the packet path, so it has none).
+    if tracker.param.use_thread && !is_psamp {
+        rsoftflowd::exporter::export_worker::start(&mut targets, &tracker.param);
+    }
     start_capture();
     if let Some(ref listener) = control_listener
         && let Err(e) = spawn_control_server(listener, cmd_tx)

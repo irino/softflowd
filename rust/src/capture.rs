@@ -550,15 +550,20 @@ fn process_valid_parsed_packet(
             log::debug!("COLLISION {}", format_flow_brief(&resident_flow));
             tracker.param.flows_force_expired += 1;
             update_statistics(tracker, &resident_flow);
-            let flow_refs = vec![&resident_flow];
-            let sp = SendParameter {
-                flows: &flow_refs,
-                target: targets,
-                ifidx,
-                param: &mut tracker.param,
-                verbose: false,
-            };
-            let _ = send_flows(sp);
+            if let Some(worker) = crate::exporter::export_worker::worker() {
+                // -M: the thread sends the flow.
+                worker.submit(vec![resident_flow], ifidx, false, &tracker.param);
+            } else {
+                let flow_refs = vec![&resident_flow];
+                let sp = SendParameter {
+                    flows: &flow_refs,
+                    target: targets,
+                    ifidx,
+                    param: &mut tracker.param,
+                    verbose: false,
+                };
+                let _ = send_flows(sp);
+            }
         }
         tracker.flow_slots.insert(slot, key.clone());
     }

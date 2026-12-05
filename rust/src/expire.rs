@@ -190,7 +190,17 @@ pub fn scan_expiries(
     let count = expired_flows.len();
     log::debug!("Finished scan {} flow(s) to be evicted", count);
 
-    if count > 0 {
+    if count > 0
+        && let Some(worker) = crate::exporter::export_worker::worker()
+    {
+        // -M: the flows are logged first, as the thread owns them after this.
+        for flow in &expired_flows {
+            log::debug!("EXPIRED: {} ({:p})", format_flow(flow), flow);
+        }
+        if !worker.submit(expired_flows, ifidx, true, &tracker.param) {
+            tracker.param.flows_dropped += count as u64 * 2;
+        }
+    } else if count > 0 {
         // Convert to array of refs
         let flow_refs: Vec<&Flow> = expired_flows.iter().collect();
         let sp = SendParameter {

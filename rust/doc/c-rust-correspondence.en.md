@@ -5,18 +5,17 @@ Each function of the C sources in the top-level directory (without `softflowctl.
 | | Meaning | Count |
 |---|---|---|
 | `=` | Same name | 49 |
-| `~` | Different name, same work | 44 |
-| `X` | Folded into other code or replaced by the language or a crate; no function of its own | 35 |
-| `T` | Threads of `-M`: not implemented, accepted difference D57 | 6 |
+| `~` | Different name, same work | 47 |
+| `X` | Folded into other code or replaced by the language or a crate; no function of its own | 38 |
 | `N` | Not needed in Rust | 2 |
 
 | C file | C function | Class | Rust | Note |
 |---|---|---|---|---|
 | `capture.c` | `get_interface_mac` | `=` | `capture.rs` |  |
 | `capture.c` | `flow_cb` | `=` | `capture.rs` |  |
-| `capture.c` | `pcap_memcpy` | `T` |  | -M only (D57) |
-| `capture.c` | `process_packet_loop` | `T` |  | -M only (D57) |
-| `capture.c` | `wait_for_packet_loop_idle` | `T` |  | -M only (D57) |
+| `capture.c` | `pcap_memcpy` | `X` | capture.rs (capture thread, `PacketEvent` channel) | always on in Rust, not only with -M (D57) |
+| `capture.c` | `process_packet_loop` | `X` | capture.rs (capture thread, `PacketEvent` channel) | always on in Rust, not only with -M (D57) |
+| `capture.c` | `wait_for_packet_loop_idle` | `X` | capture.rs (capture thread, `PacketEvent` channel) | always on in Rust, not only with -M (D57) |
 | `capture.c` | `setup_packet_capture` | `=` | `capture.rs` |  |
 | `control.c` | `accept_control` | `X` | bin/rsoftflowd.rs (main loop, `ControlCommand`) | the socket thread is control.rs:spawn_control_server; the commands are run in the main loop |
 | `control.c` | `unix_listener` | `~` | `control.rs:bind_control_socket` |  |
@@ -133,9 +132,9 @@ Each function of the C sources in the top-level directory (without `softflowctl.
 | `psamp.c` | `psamp_init_template` | `~` | `exporter/psamp.rs:write_psamp_template` |  |
 | `psamp.c` | `send_psamp` | `=` | `exporter/psamp.rs` |  |
 | `psamp.c` | `recv_psamp` | `~` | capture.rs:spawn_psamp_receiver, exporter/psamp.rs:parse_psamp_datagram |  |
-| `sender.c` | `wait_for_export_threads` | `T` |  | -M only (D57) |
-| `sender.c` | `threaded_send` | `T` |  | -M only (D57) |
-| `sender.c` | `send_threaded` | `T` |  | -M only (D57) |
+| `sender.c` | `wait_for_export_threads` | `~` | `exporter/export_worker.rs:finish` |  |
+| `sender.c` | `threaded_send` | `~` | exporter/export_worker.rs:spawn (the loop of the thread) | one thread for all the exports (D57) |
+| `sender.c` | `send_threaded` | `~` | `exporter/export_worker.rs:submit` | the flows are moved, not copied (D57) |
 | `sender.c` | `lookup_netflow_sender` | `X` | `exporter/mod.rs:send_flows` | a `match` on the version |
 | `sender.c` | `timeval_sub_ms` | `~` | `common.rs:sub_ms` |  |
 | `sender.c` | `send_multi_destinations` | `=` | `exporter/mod.rs` |  |

@@ -7,6 +7,7 @@ pub mod export;
 pub mod export_common;
 pub mod export_fixed;
 pub mod export_template;
+pub mod export_worker;
 #[cfg(feature = "ntopng")]
 pub mod ntopng;
 pub mod psamp;

@@ -5,18 +5,17 @@
 | | 意味 | 件数 |
 |---|---|---|
 | `=` | 同じ名前 | 49 |
-| `~` | 名前が違うが同じ処理 | 44 |
-| `X` | 他のコードに畳み込み、または言語やクレートが代替。専用の関数なし | 35 |
-| `T` | `-M` のスレッド: 未実装。許容する差分 D57 | 6 |
+| `~` | 名前が違うが同じ処理 | 47 |
+| `X` | 他のコードに畳み込み、または言語やクレートが代替。専用の関数なし | 38 |
 | `N` | Rust では不要 | 2 |
 
 | C file | C function | 分類 | Rust | 備考 |
 |---|---|---|---|---|
 | `capture.c` | `get_interface_mac` | `=` | `capture.rs` |  |
 | `capture.c` | `flow_cb` | `=` | `capture.rs` |  |
-| `capture.c` | `pcap_memcpy` | `T` |  | -M のみ (D57) |
-| `capture.c` | `process_packet_loop` | `T` |  | -M のみ (D57) |
-| `capture.c` | `wait_for_packet_loop_idle` | `T` |  | -M のみ (D57) |
+| `capture.c` | `pcap_memcpy` | `X` | capture.rs (capture thread, `PacketEvent` channel) | Rust では -M に関係なく常に有効 (D57) |
+| `capture.c` | `process_packet_loop` | `X` | capture.rs (capture thread, `PacketEvent` channel) | Rust では -M に関係なく常に有効 (D57) |
+| `capture.c` | `wait_for_packet_loop_idle` | `X` | capture.rs (capture thread, `PacketEvent` channel) | Rust では -M に関係なく常に有効 (D57) |
 | `capture.c` | `setup_packet_capture` | `=` | `capture.rs` |  |
 | `control.c` | `accept_control` | `X` | bin/rsoftflowd.rs (main loop, `ControlCommand`) | ソケットのスレッドは control.rs:spawn_control_server、コマンドは main ループで実行 |
 | `control.c` | `unix_listener` | `~` | `control.rs:bind_control_socket` |  |
@@ -133,9 +132,9 @@
 | `psamp.c` | `psamp_init_template` | `~` | `exporter/psamp.rs:write_psamp_template` |  |
 | `psamp.c` | `send_psamp` | `=` | `exporter/psamp.rs` |  |
 | `psamp.c` | `recv_psamp` | `~` | capture.rs:spawn_psamp_receiver, exporter/psamp.rs:parse_psamp_datagram |  |
-| `sender.c` | `wait_for_export_threads` | `T` |  | -M のみ (D57) |
-| `sender.c` | `threaded_send` | `T` |  | -M のみ (D57) |
-| `sender.c` | `send_threaded` | `T` |  | -M のみ (D57) |
+| `sender.c` | `wait_for_export_threads` | `~` | `exporter/export_worker.rs:finish` |  |
+| `sender.c` | `threaded_send` | `~` | exporter/export_worker.rs:spawn (the loop of the thread) | 全エクスポートで1本のスレッド (D57) |
+| `sender.c` | `send_threaded` | `~` | `exporter/export_worker.rs:submit` | フローはコピーせず移動する (D57) |
 | `sender.c` | `lookup_netflow_sender` | `X` | `exporter/mod.rs:send_flows` | version の `match` |
 | `sender.c` | `timeval_sub_ms` | `~` | `common.rs:sub_ms` |  |
 | `sender.c` | `send_multi_destinations` | `=` | `exporter/mod.rs` |  |
