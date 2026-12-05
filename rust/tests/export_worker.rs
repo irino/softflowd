@@ -1,7 +1,9 @@
 //! `-M` (the export thread, D57): the datagrams and the statistics are the same as without it.
 //!
-//! The program is run on a file three times: twice without `-M`, and with it.  The bytes that
-//! differ between the two runs without `-M` depend on the time of the run and are not compared.
+//! The program is run on a file three times: twice without `-M`, and with it.  The process ID
+//! (`meteringProcessId` of the option record) is different in every run and is set to zero before
+//! the datagrams are compared.  The bytes that still differ between the two runs without `-M`
+//! are not compared.
 
 use socket2::{Domain, Socket, Type};
 use std::io::Write;
@@ -87,7 +89,10 @@ fn run(pcap: &str, extra: &[&str]) -> (Vec<Vec<u8>>, String) {
         String::from_utf8_lossy(&out.stderr)
     );
     done.store(true, Ordering::SeqCst);
-    let datagrams = reader.join().unwrap();
+    let mut datagrams = reader.join().unwrap();
+    for datagram in &mut datagrams {
+        zero_process_id(datagram);
+    }
     let stdout = String::from_utf8_lossy(&out.stdout);
     let line = stdout
         .lines()
@@ -95,6 +100,27 @@ fn run(pcap: &str, extra: &[&str]) -> (Vec<Vec<u8>>, String) {
         .unwrap_or_default()
         .to_string();
     (datagrams, line)
+}
+
+/// The set ID of the option data record of softflowd (`IPFIX_SOFTFLOWD_OPTION_TEMPLATE_ID`).
+const OPTION_DATA_SET_ID: u16 = 256;
+
+/// Sets the process ID of the option record to zero.  The record is found through the sets of
+/// the message, not by its value: the same bytes can be in the data of a flow.
+fn zero_process_id(datagram: &mut [u8]) {
+    let mut offset = 16; // the header of the message
+    while offset + 8 <= datagram.len() {
+        let set_id = u16::from_be_bytes([datagram[offset], datagram[offset + 1]]);
+        let length = u16::from_be_bytes([datagram[offset + 2], datagram[offset + 3]]) as usize;
+        if set_id == OPTION_DATA_SET_ID {
+            // The first field of the record is meteringProcessId (4 octets).
+            datagram[offset + 4..offset + 8].fill(0);
+        }
+        if length < 4 {
+            break;
+        }
+        offset += length;
+    }
 }
 
 fn differing_bytes(a: &[Vec<u8>], b: &[Vec<u8>]) -> std::collections::BTreeSet<(usize, usize)> {
@@ -138,9 +164,20 @@ fn check(flows: u32, extra: &[&str], name: &str) {
     let allowed = differing_bytes(&plain1, &plain2);
     let found = differing_bytes(&plain1, &threaded);
     let unexpected: Vec<_> = found.difference(&allowed).collect();
+    let shown: Vec<String> = unexpected
+        .iter()
+        .take(6)
+        .map(|&&(n, i)| {
+            format!(
+                "datagram {n} byte {i}: plain {:#04x}, plain again {:#04x}, -M {:#04x}",
+                plain1[n][i], plain2[n][i], threaded[n][i]
+            )
+        })
+        .collect();
     assert!(
         unexpected.is_empty(),
-        "{name}: bytes that differ with -M: {unexpected:?}"
+        "{name}: {} byte(s) differ with -M, the first ones: {shown:#?}",
+        unexpected.len()
     );
     assert_eq!(stats1, stats_m, "{name}: the statistics");
     assert!(stats1.contains(&flows.to_string()), "{name}: {stats1}");
