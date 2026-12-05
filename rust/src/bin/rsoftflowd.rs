@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 use std::io::Write;
-use std::net::{IpAddr, ToSocketAddrs};
+use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::os::unix::net::UnixListener;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::channel;
@@ -82,17 +82,19 @@ fn init_tracker(args: &RsoftflowdArgs) -> (TrackLevel, libc::clock_t, u16, FlowT
         tracker.param.interface_name = file.clone();
     }
     if let Some(ref exp_ip_str) = args.exporter_ip {
-        // C: getaddrinfo(); a name is resolved, and an error is written and the program goes on.
-        let resolved = exp_ip_str.parse::<IpAddr>().ok().or_else(|| {
-            (exp_ip_str.as_str(), 0u16)
+        // C: getaddrinfo(); a name is resolved to all of its addresses (IPv4 and IPv6), and an
+        // error is written and the program goes on.
+        let resolved: Vec<SocketAddr> = match exp_ip_str.parse::<IpAddr>() {
+            Ok(ip) => vec![SocketAddr::new(ip, 0)],
+            Err(_) => (exp_ip_str.as_str(), 0u16)
                 .to_socket_addrs()
-                .ok()
-                .and_then(|mut addrs| addrs.next())
-                .map(|addr| addr.ip())
-        });
-        match resolved {
-            Some(ip) => tracker.param.exporter_ip = Some(ip),
-            None => eprintln!("getaddrinfo: Name or service not known"),
+                .map(|addrs| addrs.collect())
+                .unwrap_or_default(),
+        };
+        if resolved.is_empty() {
+            eprintln!("getaddrinfo: Name or service not known");
+        } else {
+            tracker.param.exporter_addrs = resolved;
         }
     }
     if let Err(msg) = apply_timeouts(&mut tracker, &args.timeouts) {
@@ -683,7 +685,12 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     let pidfile_path = resolve_and_write_pidfile(&args);
     // The destinations are resolved and their sockets are made before the privileges are
     // dropped: the root directory of the daemon will be empty.
-    setup_export_targets(&args, &mut targets, is_ntopng);
+    setup_export_targets(
+        &args,
+        &mut targets,
+        is_ntopng,
+        &tracker.param.exporter_addrs,
+    );
     // As C: only a daemon drops its privileges (-d, -D and -r stay in the foreground).
     if !(args.dont_fork || args.debug || args.pcap_file.is_some()) {
         load_protocol_names();

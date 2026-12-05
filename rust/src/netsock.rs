@@ -8,7 +8,12 @@ use std::net::{SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
 /// Original: netsock.c (`connsock()`), softflowd.c target setup, `parse_hostports()` (`options.c`),
 /// `connect_ntopng()` (`ntopng.c`) and `connect_ntopng_destinations()` (`daemon_setup.c`).  A ZeroMQ
 /// socket is closed when its `ExportSocket` is dropped (`close_ntopng()` in C).
-pub fn setup_export_targets(args: &RsoftflowdArgs, targets: &mut NetflowTarget, is_ntopng: bool) {
+pub fn setup_export_targets(
+    args: &RsoftflowdArgs,
+    targets: &mut NetflowTarget,
+    is_ntopng: bool,
+    exporter_addrs: &[SocketAddr],
+) {
     if let Some(ref col_str) = args.collector {
         for addr_str in col_str.split(',') {
             let addr_str = addr_str.trim();
@@ -57,6 +62,7 @@ pub fn setup_export_targets(args: &RsoftflowdArgs, targets: &mut NetflowTarget, 
                                 &args.transport_protocol,
                                 args.hoplimit,
                                 args.send_interface.as_deref(),
+                                exporter_addrs,
                             ) {
                                 Ok(socket) => socket,
                                 Err(message) => {
@@ -89,13 +95,15 @@ fn error_text(e: &std::io::Error) -> String {
 /// Creates the socket to one collector and connects it: UDP, TCP or SCTP (`-P`), to an IPv4 or
 /// an IPv6 address.  An error is the text that C writes before it exits with 1.
 ///
-/// Original: netsock.c (`connsock()`).  The order is the one of C: `socket()`, `connect()`, then
-/// the TTL (`-L`).  A multicast destination gets the TTL 1 without `-L`.
+/// Original: netsock.c (`connsock()`).  The order is the one of C: `socket()`, the bind to an
+/// address of `-e`, `connect()`, then the TTL (`-L`).  The first address of `-e` that can be bound
+/// is the source of the datagrams; when none can, the socket is used as it is, as in C.  A multicast destination gets the TTL 1 without `-L`.
 fn connsock(
     addr: SocketAddr,
     protocol: &str,
     hoplimit: Option<i32>,
     send_interface: Option<&str>,
+    exporter_addrs: &[SocketAddr],
 ) -> Result<ExportSocket, String> {
     let (ty, proto) = match protocol.to_lowercase().as_str() {
         "tcp" => (Type::STREAM, Protocol::TCP),
@@ -104,6 +112,12 @@ fn connsock(
     };
     let socket = Socket::new(Domain::for_address(addr), ty, Some(proto))
         .map_err(|e| format!("socket() error: {}", error_text(&e)))?;
+
+    for exporter in exporter_addrs {
+        if socket.bind(&(*exporter).into()).is_ok() {
+            break;
+        }
+    }
 
     // Bind to a specific device if requested (Linux only)
     #[cfg(target_os = "linux")]
@@ -188,21 +202,48 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         assert!(matches!(
-            connsock(addr, "TCP", None, None),
+            connsock(addr, "TCP", None, None, &[]),
             Ok(ExportSocket::Tcp(_))
         ));
         drop(listener);
-        match connsock(addr, "tcp", None, None) {
+        match connsock(addr, "tcp", None, None, &[]) {
             Err(message) => assert_eq!(message, "connect() error: Connection refused"),
             Ok(_) => panic!("a closed port was connected"),
         }
+    }
+
+    // C: `-e` is the source of the datagrams.  The first address that can be bound is taken; one of
+    // the other family is skipped, and when none can be bound the socket is used as it is.
+    #[test]
+    fn connsock_binds_the_first_exporter_address_that_works() {
+        let receiver = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let addr = receiver.local_addr().unwrap();
+        let exporters: Vec<SocketAddr> =
+            vec!["[::1]:0".parse().unwrap(), "127.0.0.2:0".parse().unwrap()];
+        let Ok(ExportSocket::Udp(socket)) = connsock(addr, "udp", None, None, &exporters) else {
+            panic!("no UDP socket");
+        };
+        socket.send(b"x").unwrap();
+        let mut buf = [0u8; 4];
+        let (_, from) = receiver.recv_from(&mut buf).unwrap();
+        assert_eq!(from.ip().to_string(), "127.0.0.2");
+    }
+
+    #[test]
+    fn connsock_goes_on_when_no_exporter_address_can_be_bound() {
+        let addr: SocketAddr = "127.0.0.1:9".parse().unwrap();
+        let exporters: Vec<SocketAddr> = vec!["192.0.2.1:0".parse().unwrap()];
+        assert!(matches!(
+            connsock(addr, "udp", None, None, &exporters),
+            Ok(ExportSocket::Udp(_))
+        ));
     }
 
     #[test]
     fn connsock_udp_needs_no_listener() {
         let addr: SocketAddr = "127.0.0.1:9".parse().unwrap();
         assert!(matches!(
-            connsock(addr, "udp", Some(7), None),
+            connsock(addr, "udp", Some(7), None, &[]),
             Ok(ExportSocket::Udp(_))
         ));
     }
@@ -212,7 +253,7 @@ mod tests {
     #[test]
     fn connsock_sctp_is_never_udp() {
         let addr: SocketAddr = "127.0.0.1:9".parse().unwrap();
-        match connsock(addr, "sctp", None, None) {
+        match connsock(addr, "sctp", None, None, &[]) {
             Ok(socket) => assert!(matches!(socket, ExportSocket::Tcp(_))),
             Err(message) => assert!(
                 message.starts_with("socket() error: ") || message.starts_with("connect() error: "),
@@ -225,7 +266,7 @@ mod tests {
     #[test]
     fn connsock_ipv6_makes_an_ipv6_socket() {
         let addr: SocketAddr = "[::1]:9".parse().unwrap();
-        match connsock(addr, "udp", None, None) {
+        match connsock(addr, "udp", None, None, &[]) {
             Ok(socket) => assert!(matches!(socket, ExportSocket::Udp(_))),
             Err(message) => assert!(message.starts_with("socket() error: "), "{message}"),
         }

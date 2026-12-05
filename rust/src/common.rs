@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 
 use nix::time::{ClockId, clock_gettime};
-use std::net::IpAddr;
+use std::net::SocketAddr;
 
 // The flow table is in flow.rs; these names are still found here.
 #[allow(unused_imports)]
@@ -216,7 +216,9 @@ pub struct FlowTrackParameters {
     pub sample_rate: u32,
     pub metering_process_id: u32,
     pub interface_name: String,
-    pub exporter_ip: Option<IpAddr>,
+    /// The addresses of `-e` (the list of `getaddrinfo()` in C, `option.exporterAddr`), in the order
+    /// of the resolver.  Empty without `-e`.
+    pub exporter_addrs: Vec<SocketAddr>,
 
     // Optional MAC address used to determine IPFIX flowDirection
     pub direction_mac: Option<[u8; 6]>,
@@ -285,7 +287,7 @@ impl Default for FlowTrackParameters {
             sample_rate: 0,
             metering_process_id: std::process::id(),
             interface_name: String::new(),
-            exporter_ip: None,
+            exporter_addrs: Vec::new(),
             direction_mac: None,
             direction_mac_set: false,
             bidirection: false,

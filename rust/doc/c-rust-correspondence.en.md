@@ -39,7 +39,7 @@ Each function of the C sources in the top-level directory (without `softflowctl.
 | `export.c` | `enc_flowEndMicroSeconds` | `=` | `exporter/export.rs` |  |
 | `export.c` | `enc_interfaceName` | `=` | `exporter/export.rs` |  |
 | `export.c` | `EXPORT_ENC_HTON` | `X` | `exporter/export.rs:enc_*` | a macro in C that makes the enc_* functions; plain functions in Rust |
-| `export.c` | `enc_originalExporterAddress` | `X` | `exporter/export_template.rs:put_templates` | same body as enc_exporterAddress in C; Rust writes the address of -e into the option record directly |
+| `export.c` | `enc_originalExporterAddress` | `X` | `exporter/export_template.rs:put_templates` | same body as enc_exporterAddress in C; Rust writes the option record in export_template.rs with write_exporter_address() |
 | `export.c` | `enc_ipVersion` | `=` | `exporter/export.rs` |  |
 | `export.c` | `enc_flowDirection` | `=` | `exporter/export.rs` |  |
 | `export.c` | `export_emit_group_enc` | `~` | `exporter/export.rs:emit_group` |  |
@@ -146,7 +146,7 @@ Each function of the C sources in the top-level directory (without `softflowctl.
 | `stats.c` | `statistics` | `~` | `stats.rs:render_statistics_body` |  |
 | `stats.c` | `dump_flows` | `~` | `stats.rs:render_dump_flows` |  |
 | `stats.c` | `print_timeouts` | `~` | `stats.rs:render_timeouts` |  |
-| `export.c` | `enc_exporterAddress` | `=` | `exporter/export.rs` | no caller found in Rust (not traced further) |
+| `export.c` | `enc_exporterAddress` | `=` | `exporter/export.rs` | shares write_exporter_address() with the option record; the function itself has no caller |
 | `format.c` | `dump_packet` | `N` |  | defined, but C never calls it |
 
 The functions that `export.c` makes with the macro `EXPORT_ENC_HTON` (`enc_*`) are plain functions of the same names in `exporter/export.rs`.  Functions of Rust with no C counterpart are the collector (`collector.rs`), the clap helpers and the tests.

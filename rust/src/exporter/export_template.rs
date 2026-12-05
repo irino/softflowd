@@ -433,20 +433,15 @@ pub(super) fn put_templates(
 
     packet.extend_from_slice(&interface_name_field(&sp.param.interface_name));
 
+    // exporterIPv4Address, exporterIPv6Address, originalExporterIPv4Address and
+    // originalExporterIPv6Address: each takes the first address of -e of its family.
     let mut exporter_addr = [0u8; 4 + 16 + 4 + 16];
-    if let Some(ip) = sp.param.exporter_ip {
-        match ip {
-            std::net::IpAddr::V4(v4) => {
-                let octets = v4.octets();
-                exporter_addr[0..4].copy_from_slice(&octets);
-                exporter_addr[20..24].copy_from_slice(&octets);
-            }
-            std::net::IpAddr::V6(v6) => {
-                let octets = v6.octets();
-                exporter_addr[4..20].copy_from_slice(&octets);
-                exporter_addr[24..40].copy_from_slice(&octets);
-            }
-        }
+    for (offset, length) in [(0, 4), (4, 16), (20, 4), (24, 16)] {
+        write_exporter_address(
+            &sp.param.exporter_addrs,
+            &mut exporter_addr[offset..offset + length],
+            length,
+        );
     }
     packet.extend_from_slice(&exporter_addr);
 

@@ -39,7 +39,7 @@
 | `export.c` | `enc_flowEndMicroSeconds` | `=` | `exporter/export.rs` |  |
 | `export.c` | `enc_interfaceName` | `=` | `exporter/export.rs` |  |
 | `export.c` | `EXPORT_ENC_HTON` | `X` | `exporter/export.rs:enc_*` | C ではマクロが enc_* を作る。Rust は通常の関数 |
-| `export.c` | `enc_originalExporterAddress` | `X` | `exporter/export_template.rs:put_templates` | C では enc_exporterAddress と同じ本体。Rust は -e のアドレスをオプションレコードに直接書く |
+| `export.c` | `enc_originalExporterAddress` | `X` | `exporter/export_template.rs:put_templates` | C では enc_exporterAddress と同じ本体。Rust は export_template.rs で write_exporter_address() を使ってオプションレコードを書く |
 | `export.c` | `enc_ipVersion` | `=` | `exporter/export.rs` |  |
 | `export.c` | `enc_flowDirection` | `=` | `exporter/export.rs` |  |
 | `export.c` | `export_emit_group_enc` | `~` | `exporter/export.rs:emit_group` |  |
@@ -146,7 +146,7 @@
 | `stats.c` | `statistics` | `~` | `stats.rs:render_statistics_body` |  |
 | `stats.c` | `dump_flows` | `~` | `stats.rs:render_dump_flows` |  |
 | `stats.c` | `print_timeouts` | `~` | `stats.rs:render_timeouts` |  |
-| `export.c` | `enc_exporterAddress` | `=` | `exporter/export.rs` | Rust では呼び出し元が見つからない (これ以上は追跡していない) |
+| `export.c` | `enc_exporterAddress` | `=` | `exporter/export.rs` | write_exporter_address() をオプションレコードと共有する。関数自体の呼び出し元はない |
 | `format.c` | `dump_packet` | `N` |  | C で定義されているが、どこからも呼ばれない |
 
 `export.c` がマクロ `EXPORT_ENC_HTON` で作る関数 (`enc_*`) は、`exporter/export.rs` に同じ名前の通常の関数がある。C に対応のない Rust の関数は、collector (`collector.rs`)、clap の補助関数、テストである。

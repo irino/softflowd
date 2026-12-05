@@ -1211,7 +1211,35 @@ fn test_d32_option_record_exporter_address() {
     }
 }
 
+// C: a name for -e can resolve to IPv4 and IPv6 addresses; each address field of the option record
+// takes the first address of its family.
+#[test]
+fn test_option_record_takes_the_first_exporter_address_of_each_family() {
+    let addrs: Vec<std::net::SocketAddr> = ["2001:db8::2", "192.0.2.2", "192.0.2.3", "2001:db8::3"]
+        .iter()
+        .map(|a| std::net::SocketAddr::new(a.parse().unwrap(), 0))
+        .collect();
+    let packet = run_export_with_exporter_addrs(addrs);
+    let v4: [u8; 4] = [192, 0, 2, 2];
+    let v6: [u8; 16] = [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2];
+    // exporterIPv4Address, exporterIPv6Address, originalExporterIPv4Address,
+    // originalExporterIPv6Address
+    let mut expected = Vec::new();
+    expected.extend_from_slice(&v4);
+    expected.extend_from_slice(&v6);
+    expected.extend_from_slice(&v4);
+    expected.extend_from_slice(&v6);
+    assert!(
+        packet.windows(expected.len()).any(|w| w == expected),
+        "{packet:?}"
+    );
+}
+
 fn run_export_with_exporter_ip(exporter_ip: std::net::IpAddr) -> Vec<u8> {
+    run_export_with_exporter_addrs(vec![std::net::SocketAddr::new(exporter_ip, 0)])
+}
+
+fn run_export_with_exporter_addrs(exporter_addrs: Vec<std::net::SocketAddr>) -> Vec<u8> {
     let recv_socket = UdpSocket::bind("127.0.0.1:0").expect("Failed to bind UDP receiver socket");
     let recv_addr = recv_socket
         .local_addr()
@@ -1233,7 +1261,7 @@ fn run_export_with_exporter_ip(exporter_ip: std::net::IpAddr) -> Vec<u8> {
     let flow = make_dummy_flow();
     let flow_refs = vec![&flow];
     let mut param = FlowTrackParameters {
-        exporter_ip: Some(exporter_ip),
+        exporter_addrs,
         ..Default::default()
     };
 
