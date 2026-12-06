@@ -34,9 +34,5 @@ Makefile.in
 # bench output (default -o file and its companions)
 /benchmark_results*
 
-# C++ / Rust build directories
-/cpp/build/
-/rust/target/
-
 __pycache__/
 /doc-c/
