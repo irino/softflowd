@@ -2,12 +2,9 @@
 # Reject a commit whose staged changes are not clang-formatted.
 # Only the changed lines are checked (git clang-format), so the existing
 # code that does not match .clang-format does not block commits.
-# For a commit that changes the source of the Rust version (rust/), the same
-# checks as the CI job "rust" run too: cargo fmt, clippy and the tests.
-# They run on the working tree, so changes that are not staged are checked.
 # Enable once per clone:  git config core.hooksPath .githooks
 # Fix and re-stage with:  git clang-format --staged  (then git add -u)
-# Skip both for one commit:  git commit --no-verify  (CI still runs)
+# Skip it for one commit:  git commit --no-verify  (CI still runs)
 
 command -v git-clang-format >/dev/null 2>&1 || {
   echo "pre-commit: git-clang-format not found (install clang-format)" >&2
@@ -24,21 +21,3 @@ case "$out" in
     exit 1
     ;;
 esac
-
-# The Rust version: only a commit of its source needs the checks.
-rust_pattern='^rust/(src/|tests/|build\.rs$|Cargo\.(toml|lock)$|rust-toolchain\.toml$)'
-if git diff --cached --name-only | grep -Eq "$rust_pattern"; then
-  command -v cargo >/dev/null 2>&1 || {
-    echo "pre-commit: cargo not found (see rust/README.en.md)" >&2
-    exit 1
-  }
-  echo "pre-commit: the commit changes the Rust version; running its checks"
-  cd "$(git rev-parse --show-toplevel)/rust" &&
-    cargo fmt --check &&
-    cargo clippy --all-targets -- -D warnings &&
-    cargo test || {
-    echo "pre-commit: the checks of the Rust version failed" >&2
-    echo "Fix them, or skip them with: git commit --no-verify" >&2
-    exit 1
-  }
-fi
