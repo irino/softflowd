@@ -1,0 +1,9 @@
+[submodule "cpp"]
+	path = cpp
+	url = https://github.com/irino/softflowd-cpp.git
+[submodule "rust"]
+	path = rust
+	url = https://github.com/irino/rsoftflowd.git
+[submodule "tools"]
+	path = tools
+	url = https://github.com/irino/softflowd-tools.git
