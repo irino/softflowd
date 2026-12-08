@@ -83,6 +83,41 @@ fine on the systems that I develop and test on (OpenBSD and Linux).
 There is peliminary support for Solaris 9 (i.e. it compiled), but no
 testing on this platform has been performed.
 
+## Submodules
+
+The C++ version, the Rust version and the programs for tests and benchmarks
+have repositories and version numbers of their own. This repository has them
+as submodules:
+
+| Directory | Repository | Contents |
+|-----------|------------|----------|
+| `cpp/`    | https://github.com/irino/softflowd-cpp  | softflowd+, the C++ version |
+| `rust/`   | https://github.com/irino/rsoftflowd     | rsoftflowd, the Rust version |
+| `tools/`  | https://github.com/irino/softflowd-tools | test and benchmark programs |
+
+They are not needed to build and install softflowd, and a release tarball of
+softflowd does not contain them. The directories are empty after a plain
+`git clone`. Clone with the submodules to get them:
+
+```
+git clone --recurse-submodules https://github.com/irino/softflowd.git
+```
+
+or fetch them in a clone that already exists:
+
+```
+git submodule update --init            # all of them
+git submodule update --init tools      # only tools/, for the tests
+```
+
+softflowd records the commit of each submodule. To take a newer one, run
+`git submodule update --remote <directory>` and commit the changed directory
+in softflowd. A change in a submodule is committed and pushed in that
+repository first; softflowd then commits the new commit of the directory.
+
+The CI of softflowd-cpp and rsoftflowd checks out softflowd-tools (and, for
+softflowd-cpp, this repository as the C version to compare with) by itself.
+
 ## Flow Table Lookup
 
 By default softflowd hashes the active flows into buckets, each holding a
@@ -169,6 +204,9 @@ it is compiled only when the C library lacks daemon(3). See LICENSE for
 the copyright of the files that come from OpenBSD.
 
 ## Benchmarking and Compatibility Testing
+
+The programs below are in tools/, the submodule softflowd-tools (see
+"Submodules").
 
 tools/softflowd_bench.py compares the NetFlow/IPFIX export build
 variants (see --enable-compat-export in ./configure --help)

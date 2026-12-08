@@ -3,13 +3,13 @@
 
 Name: softflowd
 Summary: Network traffic analyser capable of Cisco NetFlow data export
-Version: 1.1.1
+Version: 2.0.0
 Release: 1.%{_RHTAG}
 Source: softflowd-%{version}.tar.gz
 Group: System/Utilities
 License: BSD
 BuildRoot: %{_tmppath}/%{name}-root
-URL: http://www.mindrot.org/softflowd.html
+URL: https://www.mindrot.org/projects/softflowd/
 Vendor: mindrot.org
 
 %description
@@ -39,11 +39,11 @@ cp %_sourcedir/softflowd.sysconfig $RPM_BUILD_ROOT/etc/sysconfig/softflowd
 
 %files
 %defattr(-,root,root)
-/usr/sbin/*
+/usr/bin/*
 /usr/share/man/*
 %attr(0755,root,root) /etc/rc.d/init.d/softflowd
 %config(noreplace) %attr(0644,root,root) /etc/sysconfig/softflowd
-%doc ChangeLog README TODO
+%doc ChangeLog README.md TODO
 
 %clean
 rm -rf $RPM_BUILD_ROOT

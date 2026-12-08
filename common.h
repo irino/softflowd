@@ -121,7 +121,7 @@
 
 /* The name of the program */
 /** The version of the C version of the program. */
-#define PROGVER "1.1.1"
+#define PROGVER "2.0.0"
 
 /* Default pidfile */
 /** Default path of the pid file. */

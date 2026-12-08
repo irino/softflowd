@@ -1,3 +1,49 @@
+Wed Dec 09 2026
+Softflowd 2.0.0
+This release contains many new features, some changes of behaviour and many bug fixes.
+The C++ version (softflowd+), the Rust version (rsoftflowd) and the tools for tests
+now have their own repositories and version numbers.  They are the submodules cpp/,
+rust/ and tools/ of this repository and are not in the tarball of this release.
+
+Details
+This release contains the following new features:
+Add -H (--direction-mac) option to specify the MAC address for flowDirection; it is detected from the -i interface when not given.
+Add --max-l4-payload-size option to set the largest size of an IPFIX, NetFlow v9 and PSAMP packet.
+Add long options (getopt_long); the short options are the same as before.
+Add -f (--full-transport-header-check) option to require whole transport headers.
+Add -F (--flow-lookup) option to select tree, hash-tree or hash for the lookup of the flow table; xxHash is used when available.
+Send flows to ntopng 6.0 or later in TLV.  The JSON export for ntopng 5.x or earlier is built with --enable-ntopng-json.
+Add softflowd_collector, a flow collector in C that prints CSV or the text lines of collector.pl.  collector.pl is deprecated.
+Build the multithreaded operation (-M) by default when pthread is found.
+Enable the immediate mode of libpcap for live capture.
+Read the ports of DCCP and SCTP flows.
+Report the cpu clocks spent in the export function with -g.
+Use libbsd when it is available, otherwise the files in compat/.
+Add --enable-compat-export=static|static-separate to build the fixed-format NetFlow exporters of earlier versions.
+
+This release contains the following changes of behaviour:
+The arguments of -B, -C, -I, -L, -m, -R, -s, -v and -x are read as whole decimal numbers.  "-m 5x" and "-s abc" were accepted before.
+-m accepts only 1 or more flows, -x only 1 to 10 MPLS labels and -t only a time that fits in an int.
+-L sets the TTL (IPv4) or the hop limit (IPv6) of the datagrams to a unicast host, as the manual says.
+With -b, ICMP and ICMPv6 flows are not exported as biflows any more.
+The NetFlow v9 option template has interfaceName, and the option records follow RFC 3954 and RFC 5477.
+NetFlow v9 and IPFIX datagrams are packed by the records that are written, so that a datagram holds as many flows as fit.
+The source of softflowd.c and export.c is split into several files.
+
+This release contains the following bug fixes:
+Fix an out-of-bounds read and a corruption of the flow table with many MPLS labels (issue #67).
+Fix an endless loop for an MPLS frame that has no bottom-of-stack label.
+Fix the calculation of a pointer in ipv6_to_flowrec() and check the remaining size of an extension header (pull request #69).
+Fix the printing of the Ethernet address in the dump of flows (pull request #69).
+Fix the traffic class of IPv6 flows, which was exported as 0 on a little-endian host.
+Fix the multithreaded operation (-M): the thread entry point, a use after free, a race at shutdown, and -M with a pcap file.
+Fix misaligned reads and writes of packet fields.
+Fix the exporter address fields of the IPFIX option record.
+Fix -a (--adjust-time), which was ignored for the export time of NetFlow v9.
+Fix the duration of flows in the statistics, which was not exact.
+Fix the cpu clocks of -g for a daemon, which could be negative.
+Fix the build on OpenBSD in recv_psamp() and a bug of PSAMP.
+
 Fri Feb 11 2025
 Softflowd 1.1.1
 This release contains some new features and some bug fix by community.
