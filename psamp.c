@@ -160,6 +160,9 @@ send_psamp (const u_char *pkt, int caplen, struct timeval tv,
   return 1;
 }
 
+/** The longest IPFIX message: the Length field of the header has 16 bits. */
+#define IPFIX_MAX_MESSAGE_SIZE 65535
+
 /**
  * @brief Receive one PSAMP packet from a socket and feed it to flow_cb() as if it had been captured.
  *
@@ -171,7 +174,8 @@ send_psamp (const u_char *pkt, int caplen, struct timeval tv,
  */
 int
 recv_psamp (int rsock, struct CB_CTXT *cb_ctxt) {
-  char buf[ipfix_get_max_l4_payload_size()];
+  /* RFC 7011 section 10: any IPFIX message, whatever --max-l4-payload-size is. */
+  char buf[IPFIX_MAX_MESSAGE_SIZE];
   struct IPFIX_HEADER *ipfix = (struct IPFIX_HEADER *) buf;
   struct ntp_time_t ntptime;
   struct timeval tv;
