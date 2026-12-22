@@ -190,7 +190,7 @@ enum {
 /** Mode of check_expired (): normal expiry processing. */
 #define CE_EXPIRE_NORMAL 0 /* Normal expiry processing */
 /** Mode of check_expired (): expire all the flows at once. */
-#define CE_EXPIRE_ALL -1   /* Expire all flows immediately */
+#define CE_EXPIRE_ALL -1 /* Expire all flows immediately */
 /**
  * Mode of check_expired (): expire only the flows that are marked for
  * forced expiry.
@@ -272,6 +272,8 @@ struct FLOWTRACKPARAMETERS {
   u_int64_t flows_force_expired; /**< # of flows forced out */
   u_int64_t packets_sent;        /**< # netflow packets sent */
   u_int64_t records_sent;        /**< # netflow records sent */
+  u_int64_t ipfix_data_records;  /**< # of IPFIX Data Records sent, including
+                                   Options Data Records (Sequence Number) */
   struct STATISTIC duration;     /**< Flow duration */
   struct STATISTIC octets;       /**< Bytes (bidir) */
   struct STATISTIC packets;      /**< Packets (bidir) */
