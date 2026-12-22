@@ -183,6 +183,7 @@ recv_psamp (int rsock, struct CB_CTXT *cb_ctxt) {
   struct pcap_pkthdr pkthdr;
   int recvsize = 0;
   int offset = 0;
+  int msg_end, set_end;
   memset (buf, 0, sizeof (buf));
   recvsize = recv (rsock, buf, sizeof (buf), 0);
   if (recvsize < 0) {
@@ -201,8 +202,19 @@ recv_psamp (int rsock, struct CB_CTXT *cb_ctxt) {
   offset += sizeof (struct IPFIX_SET_HEADER);
   if (ntohs (ipfix->version) != NF_VERSION_IPFIX)
     return -1;
+  /* RFC 7011 section 9.1: discard a malformed message.  The message has to be
+   * in the datagram, and the set in the message. */
+  msg_end = ntohs (ipfix->length);
+  set_end = sizeof (struct IPFIX_HEADER) + ntohs (sh->length);
+  if (msg_end > recvsize || set_end > msg_end || ntohs (sh->length) < sizeof (*sh))
+    return -1;
   if (ntohs (sh->set_id) != PSAMP_SOFTFLOWD_TEMPLATE_ID)
     return 0;  // This function only processes psamp data records originated by softflowd.
+
+  /* The set has to hold the fixed fields. */
+  if (set_end < offset + (int) (sizeof (uint64_t) + sizeof (struct ntp_time_t) +
+                                sizeof (uint16_t)))
+    return -1;
 
   // disregard selectionSequenceId
   offset += sizeof (uint64_t);
@@ -222,9 +234,9 @@ recv_psamp (int rsock, struct CB_CTXT *cb_ctxt) {
   MEMCPY (&exportedOctets, &buf[offset], exportedOctets);
   pkthdr.caplen = pkthdr.len = ntohs (exportedOctets);
   offset += sizeof (exportedOctets);
-  /* The frame section cannot be longer than what was received. */
-  if (pkthdr.caplen > (size_t) recvsize - offset)
-    pkthdr.caplen = recvsize - offset;
+  /* The frame section cannot be longer than the set. */
+  if (pkthdr.caplen > (size_t) (set_end - offset))
+    pkthdr.caplen = set_end - offset;
 
   flow_cb ((u_char *) cb_ctxt, &pkthdr, (const u_char *) &buf[offset]);
   return 1;
