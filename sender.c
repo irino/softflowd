@@ -32,6 +32,7 @@
 
 #include "softflowd.h"
 #include "sender.h"
+#include "ipfix.h"
 #include "log.h"
 
 #ifdef ENABLE_PTHREAD
@@ -201,6 +202,50 @@ timeval_sub_ms (const struct timeval *t1, const struct timeval *t2) {
 }
 
 /**
+ * @brief Send a packet to all destinations, or to one in turn.
+ *
+ * Pending socket errors (e.g. from ICMP) are cleared before each send.
+ *
+ * @param data_records NULL, or the number of Data Records in the IPFIX message
+ * in packet: its Sequence Number is then set for each destination (RFC 7011
+ * section 3.1).
+ *
+ * The other parameters and the return value are those of
+ * send_multi_destinations ().
+ */
+static int
+send_destinations (int num_destinations, struct DESTINATION *destinations,
+                   u_int8_t is_loadbalance, u_int8_t *packet, int size,
+                   const u_int *data_records, int verbose) {
+  struct DESTINATION *dest;
+  int i, err;
+  socklen_t errsz;
+  static u_int64_t sent = 0;
+  if (verbose)
+    logit (LOG_DEBUG, "Sending flow packet len = %d", size);
+  for (i = 0; i < num_destinations; i++) {
+    if (!is_loadbalance ||
+        (is_loadbalance && ((int) (sent % num_destinations) == i))) {
+      dest = &destinations[i];
+      if (data_records != NULL) {
+        u_int32_t sequence =
+          htonl ((u_int32_t) (dest->ipfix_data_records & 0xffffffff));
+        memcpy (packet + offsetof (struct IPFIX_HEADER, sequence_number),
+                &sequence, sizeof (sequence));
+        dest->ipfix_data_records += *data_records;
+      }
+      errsz = sizeof (err);
+      getsockopt (dest->sock, SOL_SOCKET, SO_ERROR, &err,
+                  &errsz);  // Clear ICMP errors
+      if (send (dest->sock, packet, (size_t) size, 0) == -1)
+        return (-1);
+    }
+  }
+  sent++;
+  return is_loadbalance ? 1 : i;
+}
+
+/**
  * @brief Send a packet to the destinations of a target.
  *
  * Pending socket errors (e.g. from ICMP) are cleared before each send.
@@ -220,23 +265,24 @@ send_multi_destinations (int num_destinations,
                          struct DESTINATION *destinations,
                          u_int8_t is_loadbalance, u_int8_t *packet, int size,
                          int verbose) {
-  struct DESTINATION *dest;
-  int i, err;
-  socklen_t errsz;
-  static u_int64_t sent = 0;
-  if (verbose)
-    logit (LOG_DEBUG, "Sending flow packet len = %d", size);
-  for (i = 0; i < num_destinations; i++) {
-    if (!is_loadbalance ||
-        (is_loadbalance && ((int) (sent % num_destinations) == i))) {
-      dest = &destinations[i];
-      errsz = sizeof (err);
-      getsockopt (dest->sock, SOL_SOCKET, SO_ERROR, &err,
-                  &errsz);  // Clear ICMP errors
-      if (send (dest->sock, packet, (size_t) size, 0) == -1)
-        return (-1);
-    }
-  }
-  sent++;
-  return is_loadbalance ? 1 : i;
+  return send_destinations (num_destinations, destinations, is_loadbalance,
+                            packet, size, NULL, verbose);
+}
+
+/**
+ * @brief Send an IPFIX message, with the Sequence Number of each destination.
+ *
+ * @param data_records Number of Data Records in the message, Options Data
+ * Records included.
+ *
+ * The other parameters and the return value are those of
+ * send_multi_destinations ().
+ */
+int
+send_ipfix_destinations (int num_destinations,
+                         struct DESTINATION *destinations,
+                         u_int8_t is_loadbalance, u_int8_t *packet, int size,
+                         u_int data_records, int verbose) {
+  return send_destinations (num_destinations, destinations, is_loadbalance,
+                            packet, size, &data_records, verbose);
 }

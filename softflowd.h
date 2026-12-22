@@ -272,8 +272,6 @@ struct FLOWTRACKPARAMETERS {
   u_int64_t flows_force_expired; /**< # of flows forced out */
   u_int64_t packets_sent;        /**< # netflow packets sent */
   u_int64_t records_sent;        /**< # netflow records sent */
-  u_int64_t ipfix_data_records;  /**< # of IPFIX Data Records sent, including
-                                   Options Data Records (Sequence Number) */
   struct STATISTIC duration;     /**< Flow duration */
   struct STATISTIC octets;       /**< Bytes (bidir) */
   struct STATISTIC packets;      /**< Packets (bidir) */
@@ -404,12 +402,14 @@ struct EXPIRY {
 
 /** One export destination. */
 struct DESTINATION {
-  char *arg;                  /**< The host:port argument as given */
-  int sock;                   /**< Connected socket */
-  struct sockaddr_storage ss; /**< Resolved address */
-  socklen_t sslen;            /**< Length of ss */
-  char hostname[NI_MAXHOST];  /**< Numeric host name */
-  char servname[NI_MAXSERV];  /**< Numeric service (port) */
+  char *arg;                    /**< The host:port argument as given */
+  int sock;                     /**< Connected socket */
+  struct sockaddr_storage ss;   /**< Resolved address */
+  socklen_t sslen;              /**< Length of ss */
+  u_int64_t ipfix_data_records; /**< # of IPFIX Data Records sent to this
+                                   destination (Sequence Number) */
+  char hostname[NI_MAXHOST];    /**< Numeric host name */
+  char servname[NI_MAXSERV];    /**< Numeric service (port) */
 #ifdef ENABLE_NTOPNG
   struct ZMQ zmq; /**< ZeroMQ context and socket for ntopng */
 #endif
@@ -454,6 +454,11 @@ send_multi_destinations (int num_destinations,
                          struct DESTINATION *destinations,
                          u_int8_t is_loadbalance, u_int8_t *packet, int size,
                          int verbose);
+int
+send_ipfix_destinations (int num_destinations,
+                         struct DESTINATION *destinations,
+                         u_int8_t is_loadbalance, u_int8_t *packet, int size,
+                         u_int data_records, int verbose);
 void
 flow_cb (u_char *user_data, const struct pcap_pkthdr *phdr,
          const u_char *pkt);

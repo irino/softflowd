@@ -283,7 +283,6 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
    * Template Record and one Options Data Record. */
   const u_int option_data_records = 1;
   const u_int template_records = TMPLMAX + 1 + option_data_records;
-  u_int64_t *ipfix_data_records = &param->ipfix_data_records;
   u_int header_records;
 
   if (version != 9 && version != 10)
@@ -309,22 +308,16 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
         if (version == 10) {
           MEMCPY (packet + offsetof (struct IPFIX_HEADER, length),
                   &(u_int16_t) {htons (offset)}, u_int16_t);
-          MEMCPY (packet + offsetof (struct IPFIX_HEADER, sequence_number),
-                  &(u_int32_t) {htonl ((u_int32_t) (*ipfix_data_records &
-                                                    0x00000000ffffffff))},
-                  u_int32_t);
         } else {
           MEMCPY (packet + offsetof (struct NETFLOW9_HEADER, flows),
                   &(u_int16_t) {htons (template_records)}, u_int16_t);
           MEMCPY (packet + offsetof (struct NETFLOW9_HEADER, sequence_number),
                   &(u_int32_t) {htonl (sequence++)}, u_int32_t);
         }
-        if (send_multi_destinations (target->num_destinations,
+        if (send_ipfix_destinations (target->num_destinations,
                                      target->destinations, 0, packet, offset,
-                                     verbose_flag) < 0)
+                                     option_data_records, verbose_flag) < 0)
           return (-1);
-        if (version == 10)
-          *ipfix_data_records += option_data_records;
         header_records = 0;
         offset = export_build_flow_header (packet, version, param);
       }
@@ -385,13 +378,6 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
     if (version == 10) {
       MEMCPY (packet + offsetof (struct IPFIX_HEADER, length),
               &(u_int16_t) {htons (offset)}, u_int16_t);
-      MEMCPY (packet + offsetof (struct IPFIX_HEADER, sequence_number),
-              &(u_int32_t) {htonl ((u_int32_t) (*ipfix_data_records &
-                                                0x00000000ffffffff))},
-              u_int32_t);
-      *ipfix_data_records += records;
-      if (header_records > 0)
-        *ipfix_data_records += option_data_records;
     } else {
       MEMCPY (packet + offsetof (struct NETFLOW9_HEADER, flows),
               &(u_int16_t) {htons (records + header_records)}, u_int16_t);
@@ -399,9 +385,16 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
               &(u_int32_t) {htonl (sequence++)}, u_int32_t);
     }
 
-    if (send_multi_destinations (target->num_destinations, target->destinations,
-                                 target->is_loadbalance, packet, offset,
-                                 verbose_flag) < 0)
+    if (version == 10) {
+      if (send_ipfix_destinations (target->num_destinations, target->destinations,
+                                   target->is_loadbalance, packet, offset,
+                                   records + (header_records > 0 ? option_data_records : 0),
+                                   verbose_flag) < 0)
+        return (-1);
+    } else if (send_multi_destinations (target->num_destinations,
+                                        target->destinations,
+                                        target->is_loadbalance, packet,
+                                        offset, verbose_flag) < 0)
       return (-1);
     num_packets++;
     ipfix_pkts_until_template--;

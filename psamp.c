@@ -58,8 +58,6 @@ struct PSAMP_SOFTFLOWD_TEMPLATE {
 } __packed;
 /** The PSAMP template. */
 static struct PSAMP_SOFTFLOWD_TEMPLATE psamp_template;
-/** Number of the data records sent so far: the IPFIX sequence number of the next message. */
-static u_int32_t psamp_sequence_number = 0;
 /** Data packets until the template is sent again: -1 = not built yet, 0 or less = send with the next packet. */
 static int psamp_pkts_until_template = -1;
 
@@ -115,7 +113,8 @@ send_psamp (const u_char *pkt, int caplen, struct timeval tv,
   if (!adjust_time)
     gettimeofday (&now, NULL);
   ipfix->export_time = htonl (now.tv_sec);
-  ipfix->sequence_number = htonl (psamp_sequence_number);
+  /* send_ipfix_destinations () sets it for each destination. */
+  ipfix->sequence_number = 0;
   ipfix->observation_domain_id = 0;
 
   if (psamp_pkts_until_template == -1)
@@ -123,8 +122,8 @@ send_psamp (const u_char *pkt, int caplen, struct timeval tv,
   if (psamp_pkts_until_template <= 0) {
     memcpy (&packet[offset], &psamp_template, sizeof (psamp_template));
     ipfix->length = htons (offset + sizeof (psamp_template));
-    if (send_multi_destinations (target->num_destinations, target->destinations, 0, packet,
-                                 offset + sizeof (psamp_template), 0) < 0)
+    if (send_ipfix_destinations (target->num_destinations, target->destinations, 0, packet,
+                                 offset + sizeof (psamp_template), 0, 0) < 0)
       return (-1);
     psamp_pkts_until_template = IPFIX_DEFAULT_TEMPLATE_INTERVAL;
   }
@@ -153,12 +152,11 @@ send_psamp (const u_char *pkt, int caplen, struct timeval tv,
   memcpy (&packet[offset], pkt, copysize);
   memset (&packet[offset + copysize], 0, max_size - offset - copysize);
   ipfix->length = htons (max_size);
-  if (send_multi_destinations (target->num_destinations, target->destinations,
+  if (send_ipfix_destinations (target->num_destinations, target->destinations,
                                target->is_loadbalance,
-                               packet, max_size, 0) < 0)
+                               packet, max_size, 1, 0) < 0)
     return (-1);
   psamp_pkts_until_template--;
-  psamp_sequence_number++;
   return 1;
 }
 
