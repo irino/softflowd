@@ -277,6 +277,30 @@ set_timeout (struct FLOWTRACK *ft, const char *to_spec) {
 }
 
 /**
+ * @brief Copy the name that is sent as interfaceName, cut to the buffer.
+ *
+ * A UTF-8 character of several bytes is not cut in the middle: RFC 7011
+ * section 6.1.6 forbids sending ill-formed UTF-8.
+ *
+ * @param dst  Destination buffer.
+ * @param src  The interface name, or the file name of -r.
+ * @param size Size of dst, the terminating NUL included.
+ */
+static void
+copy_interface_name (char *dst, const char *src, size_t size) {
+  size_t n = strlen (src);
+
+  if (n >= size) {
+    n = size - 1;
+    /* Do not stop before a continuation byte. */
+    while (n > 0 && (src[n] & 0xc0) == 0x80)
+      n--;
+  }
+  memcpy (dst, src, n);
+  dst[n] = '\0';
+}
+
+/**
  * @brief Resolve one "host:port" (or "[v6addr]:port") argument.
  *
  * Exits with a message on error.
@@ -669,8 +693,8 @@ parse_command_line (int argc, char **argv, struct DAEMON_CONFIG *cfg,
         }
         if (verbose_flag)
           fprintf (stderr, "Using %s (idx: %d)\n", cfg->dev, if_index);
-        strlcpy (flowtrack->param.option.interfaceName, cfg->dev,
-                 sizeof (flowtrack->param.option.interfaceName));
+        copy_interface_name (flowtrack->param.option.interfaceName, cfg->dev,
+                             sizeof (flowtrack->param.option.interfaceName));
         break;
       case 'I':
         if (*optarg < '0' || *optarg > '9') { /* no sign, no space */
@@ -769,8 +793,8 @@ parse_command_line (int argc, char **argv, struct DAEMON_CONFIG *cfg,
         cfg->capfile = optarg;
         cfg->dontfork_flag = 1;
         cfg->ctlsock_path = NULL;
-        strlcpy (flowtrack->param.option.interfaceName, cfg->capfile,
-                 sizeof (flowtrack->param.option.interfaceName));
+        copy_interface_name (flowtrack->param.option.interfaceName, cfg->capfile,
+                             sizeof (flowtrack->param.option.interfaceName));
         break;
       case 'R': {
         long long port;
