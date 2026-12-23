@@ -221,7 +221,6 @@ send_destinations (int num_destinations, struct DESTINATION *destinations,
   int i, err;
   socklen_t errsz;
   static u_int64_t sent = 0;
-  int failed = 0;
   if (verbose)
     logit (LOG_DEBUG, "Sending flow packet len = %d", size);
   for (i = 0; i < num_destinations; i++) {
@@ -238,15 +237,12 @@ send_destinations (int num_destinations, struct DESTINATION *destinations,
       errsz = sizeof (err);
       getsockopt (dest->sock, SOL_SOCKET, SO_ERROR, &err,
                   &errsz);  // Clear ICMP errors
-      /* The other destinations still get the packet: the Sequence Number of a
-       * destination may skip only what was lost for it (RFC 7011 section
-       * 10.2.2). */
-      if (send (dest->sock, packet, (size_t) size, 0) == -1)
-        failed = 1;
+      /* As rsoftflowd: without -l the failure of a destination does not stop
+       * the export to the others, nor the messages that follow. */
+      if (send (dest->sock, packet, (size_t) size, 0) == -1 && is_loadbalance)
+        return (-1);
     }
   }
-  if (failed)
-    return (-1);
   sent++;
   return is_loadbalance ? 1 : i;
 }
@@ -263,7 +259,8 @@ send_destinations (int num_destinations, struct DESTINATION *destinations,
  * @param packet           Packet to send.
  * @param size             Length of packet in bytes.
  * @param verbose          Non-zero to log the packet length at debug level.
- * @return -1 if a send failed, 1 in load-balance mode, otherwise the number of
+ * @return -1 if the send of load-balance mode failed, 1 in load-balance mode,
+ * otherwise the number of
  * destinations.
  */
 int
