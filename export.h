@@ -99,18 +99,10 @@ export_encoder_fn
 export_encoder_fn enc_interfaceName;
 /** @endcond */
 
-/* Per RFC 7011 6.1.9, Micro and Nano IEs share identical NTP 64-bit encoding.
- */
-/**
- * Encoder of flowStartNanoSeconds. The micro and nano forms are the same
- * 64-bit NTP encoding (RFC 7011, 6.1.9).
- */
-#define enc_flowStartNanoSeconds enc_flowStartMicroSeconds
-/**
- * Encoder of flowEndNanoSeconds. The micro and nano forms are the same
- * 64-bit NTP encoding (RFC 7011, 6.1.9).
- */
-#define enc_flowEndNanoSeconds enc_flowEndMicroSeconds
+/* RFC 7011: Micro and Nano IEs have the same NTP encoding (sections 6.1.9 and
+ * 6.1.10), but the microsecond forms clear the low 11 bits of the fraction. */
+export_encoder_fn enc_flowStartNanoSeconds, enc_flowEndNanoSeconds;
+
 /** @brief A field of a template, and the function that encodes its value. */
 struct EXPORT_FIELD_SPECIFIER_ENCODER {
   struct IPFIX_FIELD_SPECIFIER field; /**< The field specifier of the template */

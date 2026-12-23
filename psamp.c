@@ -141,7 +141,8 @@ send_psamp (const u_char *pkt, int caplen, struct timeval tv,
 
   conv_unix_to_ntp (tv, &ntptime);
   ntptime.second = htonl (ntptime.second);
-  ntptime.fraction = htonl (ntptime.fraction);
+  /* RFC 7011 section 6.1.9: observationTimeMicroseconds. */
+  ntptime.fraction = htonl (ntptime.fraction & 0xfffff800);
   MEMCPY (&packet[offset], &ntptime, ntptime);
   offset += sizeof (ntptime);
 

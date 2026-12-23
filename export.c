@@ -204,9 +204,7 @@ EXPORT_ENC_BYTE (enc_flowEndReason, flow->flowEndReason)
 
 /**
  * @brief Encode the flow start time as a 64-bit NTP timestamp
- * (flowStartMicroseconds / flowStartNanoseconds).
- *
- * The micro and nano forms use the same encoding.
+ * (flowStartMicroseconds).
  *
  * @param dst    Where to write the encoded value.
  * @param length Length of the field in octets.
@@ -218,11 +216,29 @@ enc_flowStartMicroSeconds (u_char *dst, u_int16_t length,
   struct ntp_time_t ntptime;
   (void) length;
   conv_unix_to_ntp (ctx->flow->flow_start, &ntptime);
+  /* RFC 7011 section 6.1.9: the low 11 bits of the fraction are zero. */
+  hton (dst, (u_int64_t) ntptime.second << 32 |
+        (ntptime.fraction & 0xfffff800), 8);
+}
+/**
+ * @brief Encode the flow start time as a 64-bit NTP timestamp
+ * (flowStartNanoseconds).
+ *
+ * @param dst    Where to write the encoded value.
+ * @param length Length of the field in octets.
+ * @param ctx    Flow, endpoint index and send parameters.
+ */
+void
+enc_flowStartNanoSeconds (u_char *dst, u_int16_t length,
+                           const struct EXPORT_CTX *ctx) {
+  struct ntp_time_t ntptime;
+  (void) length;
+  conv_unix_to_ntp (ctx->flow->flow_start, &ntptime);
   hton (dst, (u_int64_t) ntptime.second << 32 | ntptime.fraction, 8);
 }
 /**
  * @brief Encode the flow end time as a 64-bit NTP timestamp
- * (flowEndMicroseconds / flowEndNanoseconds).
+ * (flowEndMicroseconds).
  *
  * @param dst    Where to write the encoded value.
  * @param length Length of the field in octets.
@@ -230,6 +246,24 @@ enc_flowStartMicroSeconds (u_char *dst, u_int16_t length,
  */
 void
 enc_flowEndMicroSeconds (u_char *dst, u_int16_t length,
+                         const struct EXPORT_CTX *ctx) {
+  struct ntp_time_t ntptime;
+  (void) length;
+  conv_unix_to_ntp (ctx->flow->flow_last, &ntptime);
+  /* RFC 7011 section 6.1.9: the low 11 bits of the fraction are zero. */
+  hton (dst, (u_int64_t) ntptime.second << 32 |
+        (ntptime.fraction & 0xfffff800), 8);
+}
+/**
+ * @brief Encode the flow end time as a 64-bit NTP timestamp
+ * (flowEndNanoseconds).
+ *
+ * @param dst    Where to write the encoded value.
+ * @param length Length of the field in octets.
+ * @param ctx    Flow, endpoint index and send parameters.
+ */
+void
+enc_flowEndNanoSeconds (u_char *dst, u_int16_t length,
                          const struct EXPORT_CTX *ctx) {
   struct ntp_time_t ntptime;
   (void) length;
