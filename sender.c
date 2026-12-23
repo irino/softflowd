@@ -221,6 +221,7 @@ send_destinations (int num_destinations, struct DESTINATION *destinations,
   int i, err;
   socklen_t errsz;
   static u_int64_t sent = 0;
+  int failed = 0;
   if (verbose)
     logit (LOG_DEBUG, "Sending flow packet len = %d", size);
   for (i = 0; i < num_destinations; i++) {
@@ -237,10 +238,15 @@ send_destinations (int num_destinations, struct DESTINATION *destinations,
       errsz = sizeof (err);
       getsockopt (dest->sock, SOL_SOCKET, SO_ERROR, &err,
                   &errsz);  // Clear ICMP errors
+      /* The other destinations still get the packet: the Sequence Number of a
+       * destination may skip only what was lost for it (RFC 7011 section
+       * 10.2.2). */
       if (send (dest->sock, packet, (size_t) size, 0) == -1)
-        return (-1);
+        failed = 1;
     }
   }
+  if (failed)
+    return (-1);
   sent++;
   return is_loadbalance ? 1 : i;
 }
