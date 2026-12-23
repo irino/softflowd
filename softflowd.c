@@ -292,6 +292,9 @@ main (int argc, char **argv) {
   signal (SIGTERM, sighand_graceful_shutdown);
   signal (SIGUSR1, sighand_log_stats);
   signal (SIGHUP, sighand_hup);
+  /* A collector that closes a TCP connection must not end the process: the
+   * send fails instead, and the records are counted as dropped. */
+  signal (SIGPIPE, SIG_IGN);
 
   logit (LOG_NOTICE, "%s v%s starting data collection", PROGNAME, PROGVER);
   for (dest_idx = 0; dest_idx < target.num_destinations; dest_idx++) {
