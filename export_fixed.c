@@ -102,15 +102,22 @@ static int
 send_fixed_packet (const struct SENDPARAMETER *sp, u_char *packet, u_int offset,
                    u_int count) {
   struct FLOWTRACKPARAMETERS *param = sp->param;
+  int sent_to;
 
   param->records_sent += count;
   MEMCPY (packet + offsetof (struct NETFLOW5_HEADER, flows),
           &(u_int16_t) {htons (count)}, u_int16_t);
-  if (send_multi_destinations (sp->target->num_destinations,
-                               sp->target->destinations,
-                               sp->target->is_loadbalance, packet, offset,
-                               sp->verbose_flag) < 0)
+  sent_to = send_multi_destinations (sp->target->num_destinations,
+                                     sp->target->destinations,
+                                     sp->target->is_loadbalance, packet,
+                                     offset, sp->verbose_flag);
+  if (sent_to < 0)
     return (-1);
+  /* The records that a destination did not get.  The caller counts a failure
+   * of -l. */
+  if (!sp->target->is_loadbalance)
+    param->flows_dropped +=
+      (u_int64_t) (sp->target->num_destinations - sent_to) * count;
   param->flows_exported += count;
   return (0);
 }

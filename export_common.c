@@ -284,6 +284,7 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
   const u_int option_data_records = 1;
   const u_int template_records = TMPLMAX + 1 + option_data_records;
   u_int header_records;
+  int sent_to;
 
   if (version != 9 && version != 10)
     return (-1);
@@ -385,17 +386,26 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
               &(u_int32_t) {htonl (sequence++)}, u_int32_t);
     }
 
-    if (version == 10) {
-      if (send_ipfix_destinations (target->num_destinations, target->destinations,
-                                   target->is_loadbalance, packet, offset,
-                                   records + (header_records > 0 ? option_data_records : 0),
-                                   verbose_flag) < 0)
-        return (-1);
-    } else if (send_multi_destinations (target->num_destinations,
-                                        target->destinations,
-                                        target->is_loadbalance, packet,
-                                        offset, verbose_flag) < 0)
+    if (version == 10)
+      sent_to =
+        send_ipfix_destinations (target->num_destinations,
+                                 target->destinations, target->is_loadbalance,
+                                 packet, offset,
+                                 records + (header_records > 0 ?
+                                            option_data_records : 0),
+                                 verbose_flag);
+    else
+      sent_to =
+        send_multi_destinations (target->num_destinations,
+                                 target->destinations, target->is_loadbalance,
+                                 packet, offset, verbose_flag);
+    if (sent_to < 0)
       return (-1);
+    /* RFC 7011 section 10.4: account for the records that a destination did
+     * not get.  The caller counts a failure of -l. */
+    if (!target->is_loadbalance)
+      param->flows_dropped +=
+        (u_int64_t) (target->num_destinations - sent_to) * records;
     num_packets++;
     ipfix_pkts_until_template--;
 
