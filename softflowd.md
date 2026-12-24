@@ -194,8 +194,8 @@ no MPLS labels are exported.
 **\--max-l4-payload-size** *bytes*
 
 Set the largest size of the L4 payload of an IPFIX, NetFlow v9 or PSAMP
-packet, from 512 to 65507 octets. The default is 1428. The size does not
-include the IP and UDP headers. To avoid fragmentation on a path with a small
+packet, from 512 to 65507 octets. The default is 1428. A value over 512 given
+for IPFIX over UDP is logged as a warning. The size does not include the IP and UDP headers. To avoid fragmentation on a path with a small
 MTU, use the MTU minus 28 octets for IPv4 or minus 48 octets for IPv6. With
 TCP or SCTP (**-P**) it is the largest size of a message that is sent at
 once. A PSAMP packet always has this size. A receiver of PSAMP (**-R**) with a
