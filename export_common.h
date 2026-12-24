@@ -85,6 +85,14 @@ struct ntp_time_t {
 /* Force a resend of the flow template. */
 void
 ipfix_resend_template (void);
+void
+ipfix_set_template_refresh (u_int packets, u_int seconds);
+u_int
+ipfix_get_template_refresh_packets (void);
+time_t
+ipfix_monotonic_seconds (void);
+int
+ipfix_template_expired (time_t sent);
 /* Set the largest L4 payload size of an IPFIX, NetFlow v9 or PSAMP packet (--max-l4-payload-size). */
 void
 ipfix_set_max_l4_payload_size (u_int size);

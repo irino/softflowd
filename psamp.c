@@ -60,6 +60,8 @@ struct PSAMP_SOFTFLOWD_TEMPLATE {
 static struct PSAMP_SOFTFLOWD_TEMPLATE psamp_template;
 /** Data packets until the template is sent again: -1 = not built yet, 0 or less = send with the next packet. */
 static int psamp_pkts_until_template = -1;
+/** When the template was sent, for --template-refresh-seconds. */
+static time_t psamp_template_sent = 0;
 
 /**
  * @brief Build the PSAMP template set carried in IPFIX.
@@ -119,13 +121,15 @@ send_psamp (const u_char *pkt, int caplen, struct timeval tv,
 
   if (psamp_pkts_until_template == -1)
     psamp_init_template (&psamp_template);
-  if (psamp_pkts_until_template <= 0) {
+  if (psamp_pkts_until_template <= 0 ||
+      ipfix_template_expired (psamp_template_sent)) {
     memcpy (&packet[offset], &psamp_template, sizeof (psamp_template));
     ipfix->length = htons (offset + sizeof (psamp_template));
     if (send_ipfix_destinations (target->num_destinations, target->destinations, 0, packet,
                                  offset + sizeof (psamp_template), 0, 0) < 0)
       return (-1);
-    psamp_pkts_until_template = IPFIX_DEFAULT_TEMPLATE_INTERVAL;
+    psamp_pkts_until_template = ipfix_get_template_refresh_packets ();
+    psamp_template_sent = ipfix_monotonic_seconds ();
   }
 
   dh = (struct IPFIX_SET_HEADER *) &packet[offset];

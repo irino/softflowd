@@ -25,7 +25,7 @@ if_ndx*:\]*interface* \] \[**-m ***max_flows*\] \[**-F ***mode*\]
 \[**-A ***time_format*\] \[**-s ***sampling_rate*\]
 \[**-C ***capture_length*\] \[**-R ***receive_port*\]
 \[**-S ***send_interface_name*\] \[**-x ***number_of_mpls_labels*\]
-\[**\--max-l4-payload-size ***bytes*\] \[**-e ***exporter_ip_address*\]
+\[**\--max-l4-payload-size ***bytes*\] \[**\--template-refresh-packets ***packets*\] \[**\--template-refresh-seconds ***seconds*\] \[**-e ***exporter_ip_address*\]
 \[bpf_expression\]
 
 **DESCRIPTION**
@@ -190,6 +190,17 @@ Specify the number of MPLS labels to export with each flow record. The
 value must be between 1 and 10. MPLS label export is available for
 NetFlow v9 and IPFIX and is not used for NetFlow v1 and v5. By default
 no MPLS labels are exported.
+
+**\--template-refresh-packets** *packets*
+
+Send the NetFlow v9, IPFIX or PSAMP templates again after this many data
+packets. The default is 16.
+
+**\--template-refresh-seconds** *seconds*
+
+Also send the templates again with the next data when this time has passed
+since they were sent. The default is 0, which disables this. Templates are
+not sent while there is no data.
 
 **\--max-l4-payload-size** *bytes*
 

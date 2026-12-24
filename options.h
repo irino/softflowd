@@ -60,6 +60,8 @@ struct DAEMON_CONFIG {
   int use_promisc;               /**< 0 with -N: no promiscuous mode */
   long int boot_time_reinit_sec; /**< -I: the interval at which the boot time is reset, in seconds */
   u_int max_l4_payload_size;     /**< --max-l4-payload-size: the largest L4 payload size of an IPFIX, NetFlow v9 or PSAMP packet; 0 for the default */
+  u_int template_refresh_packets; /**< --template-refresh-packets; 0 for the default */
+  u_int template_refresh_seconds; /**< --template-refresh-seconds; 0 disables */
 #ifdef LINUX
   char *send_ifname; /**< -S: the interface to send the export packets from */
 #endif               /* LINUX */

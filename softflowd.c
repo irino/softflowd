@@ -310,6 +310,8 @@ main (int argc, char **argv) {
   flowtrack.param.boot_time_reinit = cfg.boot_time_reinit_sec;
   if (cfg.max_l4_payload_size != 0)
     ipfix_set_max_l4_payload_size (cfg.max_l4_payload_size);
+  ipfix_set_template_refresh (cfg.template_refresh_packets,
+                              cfg.template_refresh_seconds);
   /* RFC 7011 section 10.3.3: over UDP, an unknown path MTU calls for messages
    * of at most 512 octets. Warn only about a size that was asked for. */
   if (cfg.max_l4_payload_size > IPFIX_SOFTFLOWD_MIN_L4_PAYLOAD_SIZE &&

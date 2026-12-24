@@ -90,6 +90,8 @@ static struct NETFLOW9_SOFTFLOWD_OPTION_TEMPLATE option_template;
 static struct NETFLOW9_SOFTFLOWD_OPTION_DATA option_data;
 /** Packets until templates are sent again: -1 = not built yet, 0 or less = send with the next packet. */
 static int nf9_pkts_until_template = -1;
+/** When the templates were sent, for --template-refresh-seconds. */
+static time_t nf9_template_sent = 0;
 
 /**
  * @brief Build the IPv4 and IPv6 NetFlow v9 template flowsets (v4_template, v6_template).
@@ -333,6 +335,9 @@ send_netflow_v9 (struct SENDPARAMETER sp) {
     }
   }
 
+  /* Set when the templates left no room for a record: send it first. */
+  int skip_template = 0, with_template;
+
   last_valid = num_packets = 0;
   for (j = 0; j < (u_int) num_flows;) {
     memset (packet, 0, sizeof (packet));
@@ -346,7 +351,10 @@ send_netflow_v9 (struct SENDPARAMETER sp) {
     offset = sizeof (*nf9);
 
     /* Refresh template headers if we need to */
-    if (nf9_pkts_until_template <= 0) {
+    with_template = !skip_template &&
+      (nf9_pkts_until_template <= 0 || ipfix_template_expired (nf9_template_sent));
+    skip_template = 0;
+    if (with_template) {
       memcpy (packet + offset, &v4_template, sizeof (v4_template));
       offset += sizeof (v4_template);
       nf9->flows++;
@@ -362,7 +370,8 @@ send_netflow_v9 (struct SENDPARAMETER sp) {
         nf9->flows++;
       }
 
-      nf9_pkts_until_template = IPFIX_DEFAULT_TEMPLATE_INTERVAL;
+      nf9_pkts_until_template = ipfix_get_template_refresh_packets ();
+      nf9_template_sent = ipfix_monotonic_seconds ();
     }
 
     dh = NULL;
@@ -397,8 +406,11 @@ send_netflow_v9 (struct SENDPARAMETER sp) {
                               system_boot_time, &inc);
       if (r <= 0) {
         /* yank off data header, if we had to go back */
-        if (last_valid)
+        if (last_valid) {
+          /* Drop the header of the set that has no record. */
           offset = last_valid;
+          dh = NULL;
+        }
         break;
       }
       offset += inc;
@@ -434,6 +446,8 @@ send_netflow_v9 (struct SENDPARAMETER sp) {
       return (-1);
     num_packets++;
     nf9_pkts_until_template--;
+
+    skip_template = (i == 0 && with_template);
 
     j += i;
   }

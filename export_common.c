@@ -201,6 +201,56 @@ static int ipfix_pkts_until_template = -1;
 /** Largest L4 payload size in octets of an IPFIX, NetFlow v9 or PSAMP packet (--max-l4-payload-size). */
 static u_int ipfix_max_l4_payload_size = IPFIX_SOFTFLOWD_MAX_L4_PAYLOAD_SIZE;
 
+/** Data packets between templates (--template-refresh-packets). */
+static u_int ipfix_template_refresh_packets = IPFIX_DEFAULT_TEMPLATE_INTERVAL;
+/** Seconds after which templates are sent again; 0 disables (--template-refresh-seconds). */
+static u_int ipfix_template_refresh_seconds = 0;
+
+/**
+ * @brief Set when templates are sent again.
+ *
+ * @param packets Data packets between templates; 0 keeps the default.
+ * @param seconds Seconds between templates; 0 disables the time condition.
+ */
+void
+ipfix_set_template_refresh (u_int packets, u_int seconds) {
+  if (packets != 0)
+    ipfix_template_refresh_packets = packets;
+  ipfix_template_refresh_seconds = seconds;
+}
+
+/**
+ * @brief Number of data packets between templates.
+ */
+u_int
+ipfix_get_template_refresh_packets (void) {
+  return ipfix_template_refresh_packets;
+}
+
+/**
+ * @brief Seconds of a clock that does not jump.
+ */
+time_t
+ipfix_monotonic_seconds (void) {
+  struct timespec ts = { 0, 0 };
+
+  clock_gettime (CLOCK_MONOTONIC, &ts);
+  return ts.tv_sec;
+}
+
+/**
+ * @brief Whether templates are old enough to be sent again. This is checked
+ * when data is sent.
+ *
+ * @param sent When they were sent, from ipfix_monotonic_seconds ().
+ */
+int
+ipfix_template_expired (time_t sent) {
+  return ipfix_template_refresh_seconds != 0 &&
+         ipfix_monotonic_seconds () - sent >=
+         (time_t) ipfix_template_refresh_seconds;
+}
+
 /**
  * @brief Set the largest size of an IPFIX or NetFlow v9 packet.
  *
@@ -310,6 +360,9 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
   u_int64_t *flows_exported = &param->flows_exported;
   u_int64_t *records_sent = &param->records_sent;
   static u_int sequence = 1;
+  static time_t template_sent = 0;
+  /* Set when the templates left no room for a record: send it first. */
+  int skip_template = 0, with_template;
   /* Room in a packet; a multiple of 4 so that set padding always fits. */
   const u_int capacity = sizeof (packet) & ~3u;
   /* Records other than Flow Records in the current packet: all of them, and
@@ -332,7 +385,10 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
     header_records = 0;
     option_data_records = 0;
 
-    if (ipfix_pkts_until_template <= 0) {
+    with_template = !skip_template &&
+      (ipfix_pkts_until_template <= 0 || ipfix_template_expired (template_sent));
+    skip_template = 0;
+    if (with_template) {
       /* The templates may not fit in one packet: build them aside, then copy
        * them set by set, sending a packet whenever the next set does not fit
        * (RFC 7011 section 10.3.3). Each of these sets holds one record. */
@@ -341,7 +397,8 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
       struct IPFIX_SET_HEADER set;
 
       ipfix_put_templates (sets, &sets_len, bi_flag, version, &sp);
-      ipfix_pkts_until_template = IPFIX_DEFAULT_TEMPLATE_INTERVAL;
+      ipfix_pkts_until_template = ipfix_template_refresh_packets;
+      template_sent = ipfix_monotonic_seconds ();
       for (pos = 0; pos < sets_len; pos += set_len) {
         memcpy (&set, sets + pos, sizeof (set));
         set_len = ntohs (set.length);
@@ -406,8 +463,11 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
                                  capacity - offset, &sp, &inc, bi_flag,
                                  version);
       if (r <= 0) {
-        if (last_valid)
+        if (last_valid) {
+          /* Drop the header of the set that has no record. */
           offset = last_valid;
+          dh = NULL;
+        }
         break;
       }
       records += (u_int) r;
@@ -457,6 +517,8 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
         (u_int64_t) (target->num_destinations - sent_to) * records;
     num_packets++;
     ipfix_pkts_until_template--;
+
+    skip_template = (i == 0 && with_template);
 
     j += i;
   }

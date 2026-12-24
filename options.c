@@ -46,6 +46,9 @@
 
 /** The value that getopt_long () returns for --max-l4-payload-size, which has no short option. */
 #define OPT_MAX_L4_PAYLOAD_SIZE 256
+/** The same for --template-refresh-packets and --template-refresh-seconds. */
+#define OPT_TEMPLATE_REFRESH_PACKETS 257
+#define OPT_TEMPLATE_REFRESH_SECONDS 258
 
 /**
  * @brief Join command line arguments into one space-separated string.
@@ -170,6 +173,12 @@ usage (void) {
     "                          Largest L4 payload size of an IPFIX, NetFlow v9 or "
     "PSAMP packet,\n"
     "                          from 512 to 65507 (default: 1428)\n"
+    "  --template-refresh-packets packets\n"
+    "                          Send templates again after this many data packets\n"
+    "                          (default: 16)\n"
+    "  --template-refresh-seconds seconds\n"
+    "                          Send templates again with data after this time\n"
+    "                          (default: 0, disabled)\n"
     "  -I, --reinit-interval seconds\n"
     "                          Specify seconds for reinitialize boot time\n"
     "  -g, --gauge-cpu-clock   Gauge cpu clock (total and export) for "
@@ -604,6 +613,10 @@ parse_command_line (int argc, char **argv, struct DAEMON_CONFIG *cfg,
     {"netflow-version", required_argument, NULL, 'v'},
     {"mpls-labels", required_argument, NULL, 'x'},
     {"max-l4-payload-size", required_argument, NULL, OPT_MAX_L4_PAYLOAD_SIZE},
+    {"template-refresh-packets", required_argument, NULL,
+     OPT_TEMPLATE_REFRESH_PACKETS},
+    {"template-refresh-seconds", required_argument, NULL,
+     OPT_TEMPLATE_REFRESH_SECONDS},
     {NULL, 0, NULL, 0}};
 
   memset (cfg, '\0', sizeof (*cfg));
@@ -921,6 +934,20 @@ parse_command_line (int argc, char **argv, struct DAEMON_CONFIG *cfg,
           die_usage ("Invalid maximum L4 payload size\n\n");
         }
         cfg->max_l4_payload_size = (u_int) max_l4_payload_size;
+      } break;
+      case OPT_TEMPLATE_REFRESH_PACKETS: {
+        long long packets;
+        if (parse_int_arg (optarg, 0, 1, INT_MAX, &packets) != 0) {
+          die_usage ("Invalid template refresh packets\n\n");
+        }
+        cfg->template_refresh_packets = (u_int) packets;
+      } break;
+      case OPT_TEMPLATE_REFRESH_SECONDS: {
+        long long seconds;
+        if (parse_int_arg (optarg, 0, 0, INT_MAX, &seconds) != 0) {
+          die_usage ("Invalid template refresh seconds\n\n");
+        }
+        cfg->template_refresh_seconds = (u_int) seconds;
       } break;
       default:
         die_usage ("Invalid commandline option.\n");
