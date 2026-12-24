@@ -19,7 +19,7 @@ softflowd --- Traffic flow monitoring
 
 **-i ** \[ *\
 if_ndx*:\]*interface* \] \[**-m ***max_flows*\] \[**-F ***mode*\]
-\[**-I ***seconds*\] \[**-n ***host:port*\] \[**-p ***pidfile*\]
+\[**-I ***seconds*\] \[**-n ***host\[:port\]*\] \[**-p ***pidfile*\]
 \[**-r ***pcap_file*\] \[**-t ***timeout_name=seconds*\]
 \[**-v ***netflow_version*\] \[**-P ***transport_protocol*\]
 \[**-A ***time_format*\] \[**-s ***sampling_rate*\]
@@ -73,10 +73,10 @@ export format. These records are sent to the specified *host* and
 
 The command-line options are as follows:
 
-**-n** *host:port*, **\--netflow-dest** *host:port*
+**-n** *host\[:port\]*, **\--netflow-dest** *host\[:port\]*
 
 Specify the *host* and *port* that the accounting datagrams are to be
-sent to. The host may be specified using a hostname or using a numeric
+sent to. Without a port, 4739 is used. The host may be specified using a hostname or using a numeric
 IPv4 or IPv6 address. Numeric IPv6 addresses should be enclosed in
 square brackets to avoid ambiguity between the address and the port. The
 destination port may be a portname listed in *services*(5) or a numeric

@@ -30,6 +30,7 @@
  *   from softflowd.c.
  */
 
+#include <arpa/inet.h>
 #include "softflowd.h"
 #include "options.h"
 #include "convtime.h"
@@ -98,9 +99,9 @@ usage (void) {
     "  -m, --max-flows max_flows\n"
     "                          Specify maximum number of flows to track (1 "
     "or more, default %d)\n"
-    "  -n, --netflow-dest host:port\n"
+    "  -n, --netflow-dest host[:port]\n"
     "                          Send Cisco NetFlow(tm)-compatible packets to "
-    "host:port\n"
+    "host[:port]\n"
     "  -p, --pidfile pidfile   Record pid in specified file\n"
     "                          (default: %s)\n"
     "  -c, --control-socket socketfile\n"
@@ -300,8 +301,38 @@ copy_interface_name (char *dst, const char *src, size_t size) {
   dst[n] = '\0';
 }
 
+/** Port of a -n destination without one: IPFIX (RFC 7011 section 10.1). */
+#define DEFAULT_DESTINATION_PORT "4739"
+
 /**
- * @brief Resolve one "host:port" (or "[v6addr]:port") argument.
+ * @brief Whether a -n destination has no port.
+ *
+ * @param s "host", "[v6addr]" or a bare numeric IPv6 address.  An argument with
+ *          a port, such as "fe80::1:2055", gives 0.
+ */
+static int
+port_is_omitted (const char *s) {
+  struct in6_addr addr;
+  char prefix[INET6_ADDRSTRLEN];
+  const char *colon = strrchr (s, ':');
+  size_t len;
+
+  if (colon == NULL)
+    return 1;
+  if (*s == '[')
+    return s[strlen (s) - 1] == ']';
+  len = (size_t) (colon - s);
+  if (len < sizeof (prefix)) {
+    memcpy (prefix, s, len);
+    prefix[len] = '\0';
+    if (inet_pton (AF_INET6, prefix, &addr) == 1)
+      return 0;
+  }
+  return inet_pton (AF_INET6, s, &addr) == 1;
+}
+
+/**
+ * @brief Resolve one "host[:port]" (or "[v6addr][:port]") argument.
  *
  * Exits with a message on error.
  *
@@ -320,26 +351,36 @@ parse_hostport (const char *s, struct sockaddr *addr,
     fprintf (stderr, "Out of memory\n");
     exit (1);
   }
-  if ((port = strrchr (host, ':')) == NULL || *(++port) == '\0' ||
-      *host == '\0') {
+  if (*host == '\0')
     die_usage ("Invalid -n argument.\n");
-  }
-  *(port - 1) = '\0';
-  /* getaddrinfo () cuts a numeric port to 16 bits: refuse one that is too big */
-  if (*port >= '0' && *port <= '9') {
-    char *end;
-    unsigned long portnum;
-    errno = 0;
-    portnum = strtoul (port, &end, 10);
-    if (*end == '\0' && (errno == ERANGE || portnum > 65535)) {
-      die_usage ("Invalid -n argument.\n");
+  if (port_is_omitted (host)) {
+    /* Accept [addr] for numeric IPv6 addresses */
+    if (*host == '[') {
+      host++;
+      host[strlen (host) - 1] = '\0';
     }
-  }
+    port = DEFAULT_DESTINATION_PORT;
+  } else {
+    port = strrchr (host, ':');
+    if (*(++port) == '\0')
+      die_usage ("Invalid -n argument.\n");
+    *(port - 1) = '\0';
+    /* getaddrinfo () cuts a numeric port to 16 bits: refuse one that is too big */
+    if (*port >= '0' && *port <= '9') {
+      char *end;
+      unsigned long portnum;
+      errno = 0;
+      portnum = strtoul (port, &end, 10);
+      if (*end == '\0' && (errno == ERANGE || portnum > 65535)) {
+        die_usage ("Invalid -n argument.\n");
+      }
+    }
 
-  /* Accept [host]:port for numeric IPv6 addresses */
-  if (*host == '[' && *(port - 2) == ']') {
-    host++;
-    *(port - 2) = '\0';
+    /* Accept [host]:port for numeric IPv6 addresses */
+    if (*host == '[' && *(port - 2) == ']') {
+      host++;
+      *(port - 2) = '\0';
+    }
   }
 
   memset (&hints, '\0', sizeof (hints));

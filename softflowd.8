@@ -45,7 +45,7 @@
 .Op Fl m Ar max_flows
 .Op Fl F Ar mode
 .Op Fl I Ar seconds
-.Op Fl n Ar host:port
+.Op Fl n Ar host Ns Op : Ns Ar port
 .Op Fl p Ar pidfile
 .Op Fl r Ar pcap_file
 .Op Fl t Ar timeout_name=seconds
@@ -125,12 +125,13 @@ The host may represent a unicast host or a multicast group.
 .Pp
 The command-line options are as follows:
 .Bl -tag -width Ds
-.It Fl n Ar host:port , Fl \-netflow-dest Ar host:port
+.It Fl n Ar host Ns Oo : Ns Ar port Oc , Fl \-netflow-dest Ar host Ns Op : Ns Ar port
 Specify the
 .Ar host
 and
 .Ar port
 that the accounting datagrams are to be sent to.
+Without a port, 4739 is used.
 The host may be specified using a hostname or using a numeric IPv4 or
 IPv6 address.
 Numeric IPv6 addresses should be enclosed in square brackets to avoid ambiguity
