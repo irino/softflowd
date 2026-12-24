@@ -168,7 +168,7 @@ usage (void) {
     "  --max-l4-payload-size bytes\n"
     "                          Largest L4 payload size of an IPFIX, NetFlow v9 or "
     "PSAMP packet,\n"
-    "                          from 1024 to 65507 (default: 1428)\n"
+    "                          from 512 to 65507 (default: 1428)\n"
     "  -I, --reinit-interval seconds\n"
     "                          Specify seconds for reinitialize boot time\n"
     "  -g, --gauge-cpu-clock   Gauge cpu clock (total and export) for "

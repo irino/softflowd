@@ -278,7 +278,7 @@ and is not used for NetFlow v1 and v5.
 By default no MPLS labels are exported.
 .It Fl \-max-l4-payload-size Ar bytes
 Set the largest size of the L4 payload of an IPFIX, NetFlow v9 or PSAMP packet,
-from 1024 to 65507 octets.
+from 512 to 65507 octets.
 The default is 1428.
 The size does not include the IP and UDP headers.
 To avoid fragmentation on a path with a small MTU, use the MTU minus 28 octets

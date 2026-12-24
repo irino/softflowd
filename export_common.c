@@ -249,6 +249,37 @@ valuate_icmp (const struct FLOW *flow) {
 }
 
 /**
+ * @brief Send a packet that carries only Template and Options sets.
+ *
+ * @param target       Destinations; all of them get the packet.
+ * @param packet       Packet, starting with the export header.
+ * @param len          Length of the packet.
+ * @param count        Number of records in the packet (NetFlow v9 count).
+ * @param data_records Number of Data Records in the packet (IPFIX sequence).
+ * @param version      Export version: 9 or 10.
+ * @param sequence     NetFlow v9 packet sequence number; advanced.
+ * @param verbose_flag Verbose logging.
+ * @return Negative on error.
+ */
+static int
+send_template_packet (struct NETFLOW_TARGET *target, u_char *packet,
+                      u_int len, u_int count, u_int data_records,
+                      u_int16_t version, u_int *sequence, int verbose_flag) {
+  if (version == 10) {
+    MEMCPY (packet + offsetof (struct IPFIX_HEADER, length),
+            &(u_int16_t) {htons (len)}, u_int16_t);
+  } else {
+    MEMCPY (packet + offsetof (struct NETFLOW9_HEADER, flows),
+            &(u_int16_t) {htons (count)}, u_int16_t);
+    MEMCPY (packet + offsetof (struct NETFLOW9_HEADER, sequence_number),
+            &(u_int32_t) {htonl ((*sequence)++)}, u_int32_t);
+  }
+  return send_ipfix_destinations (target->num_destinations,
+                                  target->destinations, 0, packet, len,
+                                  data_records, verbose_flag);
+}
+
+/**
  * @brief Send flows as NetFlow v9 or IPFIX packets.
  *
  * Packet-framing loop that exports NetFlow v9 and IPFIX. Templates and the options record are sent first and
@@ -279,11 +310,11 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
   u_int64_t *flows_exported = &param->flows_exported;
   u_int64_t *records_sent = &param->records_sent;
   static u_int sequence = 1;
-  /* ipfix_put_templates () writes TMPLMAX Template Records, one Options
-   * Template Record and one Options Data Record. */
-  const u_int option_data_records = 1;
-  const u_int template_records = TMPLMAX + 1 + option_data_records;
-  u_int header_records;
+  /* Room in a packet; a multiple of 4 so that set padding always fits. */
+  const u_int capacity = sizeof (packet) & ~3u;
+  /* Records other than Flow Records in the current packet: all of them, and
+   * the Options Data Records among them. */
+  u_int header_records, option_data_records;
   int sent_to;
 
   if (version != 9 && version != 10)
@@ -299,27 +330,46 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
     memset (packet, 0, sizeof (packet));
     offset = export_build_flow_header (packet, version, param);
     header_records = 0;
+    option_data_records = 0;
 
     if (ipfix_pkts_until_template <= 0) {
-      ipfix_put_templates (packet, &offset, bi_flag, version, &sp);
+      /* The templates may not fit in one packet: build them aside, then copy
+       * them set by set, sending a packet whenever the next set does not fit
+       * (RFC 7011 section 10.3.3). Each of these sets holds one record. */
+      u_char sets[IPFIX_SOFTFLOWD_TEMPLATE_BUFFER_SIZE] = { 0 };
+      u_int sets_len = 0, pos, set_len;
+      struct IPFIX_SET_HEADER set;
+
+      ipfix_put_templates (sets, &sets_len, bi_flag, version, &sp);
       ipfix_pkts_until_template = IPFIX_DEFAULT_TEMPLATE_INTERVAL;
-      header_records = template_records;
+      for (pos = 0; pos < sets_len; pos += set_len) {
+        memcpy (&set, sets + pos, sizeof (set));
+        set_len = ntohs (set.length);
+        if (header_records > 0 && offset + set_len > capacity) {
+          if (send_template_packet (target, packet, offset, header_records,
+                                    option_data_records, version, &sequence,
+                                    verbose_flag) < 0)
+            return (-1);
+          num_packets++;
+          header_records = option_data_records = 0;
+          memset (packet, 0, sizeof (packet));
+          offset = export_build_flow_header (packet, version, param);
+        }
+        memcpy (packet + offset, sets + pos, set_len);
+        offset += set_len;
+        header_records++;
+        /* A set ID from 256 is a Data Set: the Options Data Record. */
+        if (ntohs (set.set_id) >= IPFIX_SOFTFLOWD_OPTION_TEMPLATE_ID)
+          option_data_records++;
+      }
       if (target->is_loadbalance && target->num_destinations > 1) {
         /* Template-only packet. */
-        if (version == 10) {
-          MEMCPY (packet + offsetof (struct IPFIX_HEADER, length),
-                  &(u_int16_t) {htons (offset)}, u_int16_t);
-        } else {
-          MEMCPY (packet + offsetof (struct NETFLOW9_HEADER, flows),
-                  &(u_int16_t) {htons (template_records)}, u_int16_t);
-          MEMCPY (packet + offsetof (struct NETFLOW9_HEADER, sequence_number),
-                  &(u_int32_t) {htonl (sequence++)}, u_int32_t);
-        }
-        if (send_ipfix_destinations (target->num_destinations,
-                                     target->destinations, 0, packet, offset,
-                                     option_data_records, verbose_flag) < 0)
+        if (send_template_packet (target, packet, offset, header_records,
+                                  option_data_records, version, &sequence,
+                                  verbose_flag) < 0)
           return (-1);
-        header_records = 0;
+        header_records = option_data_records = 0;
+        memset (packet, 0, sizeof (packet));
         offset = export_build_flow_header (packet, version, param);
       }
     }
@@ -339,7 +389,7 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
           }
           dh->length = htons (dh->length);
         }
-        if (offset + sizeof (*dh) > sizeof (packet)) {
+        if (offset + sizeof (*dh) > capacity) {
           dh = NULL;
           break;
         }
@@ -353,7 +403,7 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
         offset += sizeof (*dh);
       }
       r = ipfix_flow_to_flowset (flows[i + j], packet + offset,
-                                 sizeof (packet) - offset, &sp, &inc, bi_flag,
+                                 capacity - offset, &sp, &inc, bi_flag,
                                  version);
       if (r <= 0) {
         if (last_valid)
@@ -391,8 +441,7 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
         send_ipfix_destinations (target->num_destinations,
                                  target->destinations, target->is_loadbalance,
                                  packet, offset,
-                                 records + (header_records > 0 ?
-                                            option_data_records : 0),
+                                 records + option_data_records,
                                  verbose_flag);
     else
       sent_to =

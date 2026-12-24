@@ -67,11 +67,12 @@
  */
 #define IPFIX_SOFTFLOWD_MAX_L4_PAYLOAD_SIZE 1428
 /**
- * Smallest value of --max-l4-payload-size: the templates, the option record and a
- * flow record of the largest template must fit in a packet. The largest
- * template packet seen in the tests is 644 octets.
+ * Smallest value of --max-l4-payload-size (RFC 7011 section 10.3.3). Templates
+ * that do not fit in one packet are sent in several.
  */
-#define IPFIX_SOFTFLOWD_MIN_L4_PAYLOAD_SIZE 1024
+#define IPFIX_SOFTFLOWD_MIN_L4_PAYLOAD_SIZE 512
+/** Buffer for all templates and the options record; at most 644 octets seen. */
+#define IPFIX_SOFTFLOWD_TEMPLATE_BUFFER_SIZE 2048
 /** Largest value of --max-l4-payload-size: the largest UDP payload over IPv4. */
 #define IPFIX_SOFTFLOWD_LIMIT_L4_PAYLOAD_SIZE 65507
 
