@@ -144,6 +144,15 @@ struct sysinit {
   uint64_t value;
 };
 
+/** The sequence number expected next from one source, for --log-sequence-gaps. */
+struct seqstate {
+  char exporter[ADDR_LEN];
+  uint16_t port;
+  uint32_t domain;
+  int version;
+  uint32_t next;
+};
+
 /** The state of the decoder: templates and the notes of the last datagram. */
 struct decoder {
   struct tmpl *tmpls;
@@ -156,6 +165,10 @@ struct decoder {
   int version;    /**< and this is its version */
   int has_seq;    /**< it has a sequence number */
   uint32_t seq;
+  uint32_t records;    /**< Data Records of the last datagram */
+  int records_unknown; /**< a data set had no template: not all were counted */
+  struct seqstate *seqs;
+  size_t nseqs, capseqs;
 };
 
 /** A field of a data record: the type and the value, which may be cut. */
@@ -173,6 +186,9 @@ struct timectx {
   int has_sysinit;    /**< IPFIX: the exporter told its start time */
   uint64_t sysinit;
 };
+
+/** getopt_long () value of --log-sequence-gaps, which has no short option. */
+#define OPT_LOG_SEQUENCE_GAPS 256
 
 /** Set by the signal handlers: stop the loop. */
 static volatile sig_atomic_t stop_requested;
@@ -729,6 +745,7 @@ decode_records (struct decoder *d, const uint8_t *body, size_t blen, const struc
       }
       off += flen;
     }
+    d->records++;
     if (is_options) {
       for (i = 0; i < t->nfields; i++)
         if (rec[i].type == T_SYSTEM_INIT_MS && rec[i].len == 8)
@@ -908,6 +925,7 @@ decode_ipfix (struct decoder *d, const uint8_t *data, size_t len, const char *ex
       struct tmpl *t = tmpl_find (d, 10, exporter, domain, sid);
       if (t == NULL) {
         note (d, "No template %u (v.10, domain %u): data set dropped", sid, domain);
+        d->records_unknown = 1;
       } else if (decode_records (d, body, blen, t, t->options, exporter, domain, tc, out) != 0) {
         return -1;
       }
@@ -933,6 +951,8 @@ decoder_feed (struct decoder *d, const uint8_t *data, size_t len, const char *ex
   notes_clear (d);
   flows_clear (out);
   d->has_header = 0;
+  d->records = 0;
+  d->records_unknown = 0;
   if (len < 16) { /* shorter than the header of any version */
     note (d, "Short packet received: %zu < 16", len);
     return;
@@ -1114,6 +1134,67 @@ format_endpoint (const char *addr, uint64_t port, char *out, size_t size) {
 }
 
 /**
+ * @brief Report a gap in the sequence numbers (RFC 7011 section 9).
+ *
+ * The number expected next depends on the version: IPFIX counts Data Records,
+ * NetFlow v5 counts flows and NetFlow v9 counts datagrams. Nothing is expected
+ * after an IPFIX message whose records could not all be counted.
+ *
+ * @param d The decoder, after decoder_feed () of this datagram.
+ * @param data The datagram.
+ * @param exporter The exporter.
+ * @param port Its source port: each Transport Session has its own numbers.
+ */
+static void
+check_sequence (struct decoder *d, const uint8_t *data, const char *exporter, uint16_t port) {
+  struct seqstate *st = NULL;
+  uint32_t domain, step;
+  size_t i;
+
+  if (!d->has_header || !d->has_seq)
+    return;
+  if (d->version == 10) {
+    domain = be32 (data + 12);
+    step = d->records;
+  } else if (d->version == 9) {
+    domain = be32 (data + 16);
+    step = 1;
+  } else {
+    domain = be16 (data + 20); /* engine type and engine ID */
+    step = be16 (data + 2);
+  }
+  for (i = 0; i < d->nseqs; i++) {
+    struct seqstate *s = &d->seqs[i];
+    if (s->port == port && s->domain == domain && s->version == d->version && strcmp (s->exporter, exporter) == 0) {
+      st = s;
+      break;
+    }
+  }
+  if (st != NULL && st->next != d->seq) {
+    char stamp[40];
+    format_stamp (stamp, sizeof (stamp));
+    fprintf (stderr, "%s Sequence gap (v.%d, %s port %u, domain %u): expected %u, got %u\n", stamp, d->version, exporter, port, domain, st->next, d->seq);
+  }
+  if (d->version == 10 && d->records_unknown) {
+    if (st != NULL)
+      *st = d->seqs[--d->nseqs];
+    return;
+  }
+  if (st == NULL) {
+    if (d->nseqs == d->capseqs) {
+      d->capseqs = d->capseqs ? d->capseqs * 2 : 8;
+      d->seqs = xrealloc (d->seqs, d->capseqs * sizeof (*d->seqs));
+    }
+    st = &d->seqs[d->nseqs++];
+    snprintf (st->exporter, sizeof (st->exporter), "%s", exporter);
+    st->port = port;
+    st->domain = domain;
+    st->version = d->version;
+  }
+  st->next = d->seq + step; /* modulo 2^32 */
+}
+
+/**
  * @brief Print a decoded datagram as the lines of collector.pl: its problems
  *   to the error output, then a HEADER line and a line for each flow.
  */
@@ -1161,6 +1242,8 @@ usage (FILE *fp) {
            "  -6, --ipv6           listen on IPv6\n"
            "  -t, --text           print the text lines of collector.pl instead of CSV\n"
            "                       (errors go to standard error)\n"
+           "      --log-sequence-gaps  report gaps in the sequence numbers to standard\n"
+           "                       error\n"
            "  -h, --help           show this help message and exit\n");
 }
 
@@ -1186,10 +1269,12 @@ main (int argc, char **argv) {
     {"ipv6", no_argument, NULL, '6'},
     {"text", no_argument, NULL, 't'},
     {"help", no_argument, NULL, 'h'},
+    {"log-sequence-gaps", no_argument, NULL, OPT_LOG_SEQUENCE_GAPS},
     {NULL, 0, NULL, 0}};
   const char *bind_arg = NULL;
   char port[16] = "2055", *end;
   int ipv4 = 0, ipv6 = 0, text = 0, c, fd, rcvbuf = 4 << 20;
+  int log_gaps = 0;
   long portnum;
   struct addrinfo hints, *res;
   struct sigaction sa;
@@ -1218,6 +1303,9 @@ main (int argc, char **argv) {
         break;
       case 't':
         text = 1;
+        break;
+      case OPT_LOG_SEQUENCE_GAPS:
+        log_gaps = 1;
         break;
       case 'h':
         usage (stdout);
@@ -1292,6 +1380,10 @@ main (int argc, char **argv) {
     else
       inet_ntop (AF_INET, &((struct sockaddr_in *) &from)->sin_addr, exporter, sizeof (exporter));
     decoder_feed (&dec, buf, (size_t) n, exporter, &flows);
+    if (log_gaps) {
+      uint16_t from_port = from.ss_family == AF_INET6 ? ((struct sockaddr_in6 *) &from)->sin6_port : ((struct sockaddr_in *) &from)->sin_port;
+      check_sequence (&dec, buf, exporter, ntohs (from_port));
+    }
     if (text) {
       print_text (&dec, &flows, exporter);
     } else {
