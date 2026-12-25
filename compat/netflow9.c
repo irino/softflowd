@@ -92,6 +92,8 @@ static struct NETFLOW9_SOFTFLOWD_OPTION_DATA option_data;
 static int nf9_pkts_until_template = -1;
 /** When the templates were sent, for --template-refresh-seconds. */
 static time_t nf9_template_sent = 0;
+/** Set after the first templates, for --template-initial-count. */
+static int nf9_initial_done = 0;
 
 /**
  * @brief Build the IPv4 and IPv6 NetFlow v9 template flowsets (v4_template, v6_template).
@@ -372,6 +374,29 @@ send_netflow_v9 (struct SENDPARAMETER sp) {
 
       nf9_pkts_until_template = ipfix_get_template_refresh_packets ();
       nf9_template_sent = ipfix_monotonic_seconds ();
+
+      /* Before the first data, send the templates in messages of their own
+       * when more than one copy is asked for. */
+      if (!nf9_initial_done && ipfix_get_template_initial_count () > 1) {
+        u_int copy, records = nf9->flows;
+
+        nf9->flows = htons (records);
+        for (copy = 0; copy < ipfix_get_template_initial_count (); copy++) {
+          nf9->sequence_number =
+            htonl ((u_int32_t) ((*packets_sent + num_packets + 1) &
+                                0x00000000ffffffff));
+          if (send_multi_destinations (sp.target->num_destinations,
+                                       sp.target->destinations, 0, packet,
+                                       offset, verbose_flag) < 0)
+            return (-1);
+          num_packets++;
+        }
+        /* The data follows without the templates. */
+        nf9->flows = 0;
+        offset = sizeof (*nf9);
+        memset (packet + offset, 0, sizeof (packet) - offset);
+      }
+      nf9_initial_done = 1;
     }
 
     dh = NULL;

@@ -86,6 +86,10 @@ struct ntp_time_t {
 void
 ipfix_resend_template (void);
 void
+ipfix_set_template_initial_count (u_int count);
+u_int
+ipfix_get_template_initial_count (void);
+void
 ipfix_set_template_refresh (u_int packets, u_int seconds);
 u_int
 ipfix_get_template_refresh_packets (void);

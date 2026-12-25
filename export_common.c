@@ -206,6 +206,29 @@ static u_int ipfix_template_refresh_packets = IPFIX_DEFAULT_TEMPLATE_INTERVAL;
 /** Seconds after which templates are sent again; 0 disables (--template-refresh-seconds). */
 static u_int ipfix_template_refresh_seconds = 0;
 
+/** Template messages sent before the first data (--template-initial-count). */
+static u_int ipfix_template_initial_count = 1;
+
+/**
+ * @brief Set how often the templates are sent before the first data.
+ *
+ * @param count Number of template messages; 0 keeps the default of 1, which
+ *              sends the templates once, with the data.
+ */
+void
+ipfix_set_template_initial_count (u_int count) {
+  if (count != 0)
+    ipfix_template_initial_count = count;
+}
+
+/**
+ * @brief Number of template messages before the first data.
+ */
+u_int
+ipfix_get_template_initial_count (void) {
+  return ipfix_template_initial_count;
+}
+
 /**
  * @brief Set when templates are sent again.
  *
@@ -361,6 +384,8 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
   u_int64_t *records_sent = &param->records_sent;
   static u_int sequence = 1;
   static time_t template_sent = 0;
+  static int initial_done = 0;
+  u_int copy, copies;
   /* Set when the templates left no room for a record: send it first. */
   int skip_template = 0, with_template;
   /* Room in a packet; a multiple of 4 so that set padding always fits. */
@@ -399,35 +424,44 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
       ipfix_put_templates (sets, &sets_len, bi_flag, version, &sp);
       ipfix_pkts_until_template = ipfix_template_refresh_packets;
       template_sent = ipfix_monotonic_seconds ();
-      for (pos = 0; pos < sets_len; pos += set_len) {
-        memcpy (&set, sets + pos, sizeof (set));
-        set_len = ntohs (set.length);
-        if (header_records > 0 && offset + set_len > capacity) {
+      /* RFC 7011 section 8.4: before the first data, the templates can be sent
+       * several times in messages of their own. */
+      copies = initial_done ? 1 : ipfix_template_initial_count;
+      initial_done = 1;
+      for (copy = 0; copy < copies; copy++) {
+        for (pos = 0; pos < sets_len; pos += set_len) {
+          memcpy (&set, sets + pos, sizeof (set));
+          set_len = ntohs (set.length);
+          if (header_records > 0 && offset + set_len > capacity) {
+            if (send_template_packet (target, packet, offset, header_records,
+                                      option_data_records, version, &sequence,
+                                      verbose_flag) < 0)
+              return (-1);
+            num_packets++;
+            header_records = option_data_records = 0;
+            memset (packet, 0, sizeof (packet));
+            offset = export_build_flow_header (packet, version, param);
+          }
+          memcpy (packet + offset, sets + pos, set_len);
+          offset += set_len;
+          header_records++;
+          /* A set ID from 256 is a Data Set: the Options Data Record. */
+          if (ntohs (set.set_id) >= IPFIX_SOFTFLOWD_OPTION_TEMPLATE_ID)
+            option_data_records++;
+        }
+        if (copies > 1 ||
+            (target->is_loadbalance && target->num_destinations > 1)) {
+          /* Template-only packet. */
           if (send_template_packet (target, packet, offset, header_records,
                                     option_data_records, version, &sequence,
                                     verbose_flag) < 0)
             return (-1);
-          num_packets++;
+          if (copies > 1)
+            num_packets++;
           header_records = option_data_records = 0;
           memset (packet, 0, sizeof (packet));
           offset = export_build_flow_header (packet, version, param);
         }
-        memcpy (packet + offset, sets + pos, set_len);
-        offset += set_len;
-        header_records++;
-        /* A set ID from 256 is a Data Set: the Options Data Record. */
-        if (ntohs (set.set_id) >= IPFIX_SOFTFLOWD_OPTION_TEMPLATE_ID)
-          option_data_records++;
-      }
-      if (target->is_loadbalance && target->num_destinations > 1) {
-        /* Template-only packet. */
-        if (send_template_packet (target, packet, offset, header_records,
-                                  option_data_records, version, &sequence,
-                                  verbose_flag) < 0)
-          return (-1);
-        header_records = option_data_records = 0;
-        memset (packet, 0, sizeof (packet));
-        offset = export_build_flow_header (packet, version, param);
       }
     }
 

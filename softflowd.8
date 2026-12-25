@@ -58,6 +58,7 @@
 .Op Fl S Ar send_interface_name
 .Op Fl x Ar number_of_mpls_labels
 .Op Fl \-max-l4-payload-size Ar bytes
+.Op Fl \-template-initial-count Ar count
 .Op Fl \-template-refresh-packets Ar packets
 .Op Fl \-template-refresh-seconds Ar seconds
 .Op Fl e Ar exporter_ip_address
@@ -279,6 +280,10 @@ The value must be between 1 and 10.
 MPLS label export is available for NetFlow v9 and IPFIX
 and is not used for NetFlow v1 and v5.
 By default no MPLS labels are exported.
+.It Fl \-template-initial-count Ar count
+Over UDP, send the NetFlow v9, IPFIX or PSAMP templates this many times in
+messages of their own before the first data (1 to 100).
+The default is 1, which sends them once, with the data.
 .It Fl \-template-refresh-packets Ar packets
 Send the NetFlow v9, IPFIX or PSAMP templates again after this many data
 packets.

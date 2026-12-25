@@ -49,6 +49,7 @@
 /** The same for --template-refresh-packets and --template-refresh-seconds. */
 #define OPT_TEMPLATE_REFRESH_PACKETS 257
 #define OPT_TEMPLATE_REFRESH_SECONDS 258
+#define OPT_TEMPLATE_INITIAL_COUNT 259
 
 /**
  * @brief Join command line arguments into one space-separated string.
@@ -173,6 +174,9 @@ usage (void) {
     "                          Largest L4 payload size of an IPFIX, NetFlow v9 or "
     "PSAMP packet,\n"
     "                          from 512 to 65507 (default: 1428)\n"
+    "  --template-initial-count count\n"
+    "                          Send templates this many times before the first\n"
+    "                          data, over UDP (default: 1)\n"
     "  --template-refresh-packets packets\n"
     "                          Send templates again after this many data packets\n"
     "                          (default: 16)\n"
@@ -613,6 +617,8 @@ parse_command_line (int argc, char **argv, struct DAEMON_CONFIG *cfg,
     {"netflow-version", required_argument, NULL, 'v'},
     {"mpls-labels", required_argument, NULL, 'x'},
     {"max-l4-payload-size", required_argument, NULL, OPT_MAX_L4_PAYLOAD_SIZE},
+    {"template-initial-count", required_argument, NULL,
+     OPT_TEMPLATE_INITIAL_COUNT},
     {"template-refresh-packets", required_argument, NULL,
      OPT_TEMPLATE_REFRESH_PACKETS},
     {"template-refresh-seconds", required_argument, NULL,
@@ -934,6 +940,13 @@ parse_command_line (int argc, char **argv, struct DAEMON_CONFIG *cfg,
           die_usage ("Invalid maximum L4 payload size\n\n");
         }
         cfg->max_l4_payload_size = (u_int) max_l4_payload_size;
+      } break;
+      case OPT_TEMPLATE_INITIAL_COUNT: {
+        long long count;
+        if (parse_int_arg (optarg, 0, 1, 100, &count) != 0) {
+          die_usage ("Invalid template initial count\n\n");
+        }
+        cfg->template_initial_count = (u_int) count;
       } break;
       case OPT_TEMPLATE_REFRESH_PACKETS: {
         long long packets;
