@@ -62,7 +62,7 @@ struct DAEMON_CONFIG {
   u_int max_l4_payload_size;     /**< --max-l4-payload-size: the largest L4 payload size of an IPFIX, NetFlow v9 or PSAMP packet; 0 for the default */
   u_int template_initial_count; /**< --template-initial-count; 0 for the default */
   u_int template_refresh_packets; /**< --template-refresh-packets; 0 for the default */
-  u_int template_refresh_seconds; /**< --template-refresh-seconds; 0 disables */
+  u_int template_refresh_seconds; /**< --template-refresh-seconds (default 600); 0 disables */
 #ifdef LINUX
   char *send_ifname; /**< -S: the interface to send the export packets from */
 #endif               /* LINUX */

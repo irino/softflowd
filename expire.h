@@ -42,6 +42,8 @@ int
 check_expired (struct FLOWTRACK *ft, struct NETFLOW_TARGET *target,
                int ex);
 void
+send_templates (struct FLOWTRACK *ft, struct NETFLOW_TARGET *target);
+void
 force_expire (struct FLOWTRACK *ft, u_int32_t num_to_expire);
 int
 delete_all_flows (struct FLOWTRACK *ft);

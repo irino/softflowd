@@ -181,8 +181,8 @@ usage (void) {
     "                          Send templates again after this many data packets\n"
     "                          (default: 16)\n"
     "  --template-refresh-seconds seconds\n"
-    "                          Send templates again with data after this time\n"
-    "                          (default: 0, disabled)\n"
+    "                          Send templates again after this time, over UDP\n"
+    "                          also without data (default: 600, 0 disables)\n"
     "  -I, --reinit-interval seconds\n"
     "                          Specify seconds for reinitialize boot time\n"
     "  -g, --gauge-cpu-clock   Gauge cpu clock (total and export) for "
@@ -626,6 +626,7 @@ parse_command_line (int argc, char **argv, struct DAEMON_CONFIG *cfg,
     {NULL, 0, NULL, 0}};
 
   memset (cfg, '\0', sizeof (*cfg));
+  cfg->template_refresh_seconds = IPFIX_DEFAULT_TEMPLATE_TIMEOUT;
   cfg->hoplimit = -1;
   cfg->protocol = IPPROTO_UDP;
   cfg->use_promisc = 1;

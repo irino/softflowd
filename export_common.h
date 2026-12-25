@@ -60,6 +60,8 @@
 #define IPFIX_SOFTFLOWD_OPTION_TEMPLATE_ID 256
 /** Number of packets after which the templates are sent again. */
 #define IPFIX_DEFAULT_TEMPLATE_INTERVAL 16
+/** Seconds after which templates are sent again. */
+#define IPFIX_DEFAULT_TEMPLATE_TIMEOUT 600
 
 /**
  * Default of the largest L4 payload size in octets of an IPFIX, NetFlow v9 or PSAMP packet that
@@ -93,10 +95,12 @@ void
 ipfix_set_template_refresh (u_int packets, u_int seconds);
 u_int
 ipfix_get_template_refresh_packets (void);
-time_t
-ipfix_monotonic_seconds (void);
+void
+ipfix_templates_were_sent (void);
 int
-ipfix_template_expired (time_t sent);
+ipfix_template_wait_ms (void);
+int
+ipfix_template_expired (void);
 /* Set the largest L4 payload size of an IPFIX, NetFlow v9 or PSAMP packet (--max-l4-payload-size). */
 void
 ipfix_set_max_l4_payload_size (u_int size);

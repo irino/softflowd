@@ -60,8 +60,6 @@ struct PSAMP_SOFTFLOWD_TEMPLATE {
 static struct PSAMP_SOFTFLOWD_TEMPLATE psamp_template;
 /** Data packets until the template is sent again: -1 = not built yet, 0 or less = send with the next packet. */
 static int psamp_pkts_until_template = -1;
-/** When the template was sent, for --template-refresh-seconds. */
-static time_t psamp_template_sent = 0;
 /** Set after the first template, for --template-initial-count. */
 static int psamp_initial_done = 0;
 
@@ -81,6 +79,40 @@ psamp_init_template (struct PSAMP_SOFTFLOWD_TEMPLATE *template_p) {
   template_p->h.r.count = htons (PSAMP_SOFTFLOWD_TEMPLATE_NRECORDS);
   ipfix_init_fields (template_p->r, &index, field_psamp,
                      PSAMP_SOFTFLOWD_TEMPLATE_NRECORDS);
+}
+
+/**
+ * @brief Send the PSAMP template to every destination.
+ *
+ * @param target      Destinations to send to.
+ * @param export_time Export time of the message.
+ * @return 0 on success, -1 on send error.
+ */
+int
+psamp_send_template (struct NETFLOW_TARGET *target, time_t export_time) {
+  u_char packet[sizeof (struct IPFIX_HEADER) + sizeof (psamp_template)];
+  struct IPFIX_HEADER *ipfix = (struct IPFIX_HEADER *) packet;
+  u_int copy, copies;
+
+  if (psamp_pkts_until_template == -1)
+    psamp_init_template (&psamp_template);
+  copies = psamp_initial_done ? 1 : ipfix_get_template_initial_count ();
+
+  ipfix->version = htons (NF_VERSION_IPFIX);
+  ipfix->length = htons (sizeof (packet));
+  ipfix->export_time = htonl (export_time);
+  ipfix->sequence_number = 0;
+  ipfix->observation_domain_id = 0;
+  memcpy (packet + sizeof (*ipfix), &psamp_template, sizeof (psamp_template));
+  psamp_pkts_until_template = ipfix_get_template_refresh_packets ();
+  ipfix_templates_were_sent ();
+  for (copy = 0; copy < copies; copy++)
+    if (send_ipfix_destinations (target->num_destinations,
+                                 target->destinations, 0, packet,
+                                 sizeof (packet), 0, 0) < 0)
+      return (-1);
+  psamp_initial_done = 1;
+  return 0;
 }
 
 /**
@@ -121,23 +153,9 @@ send_psamp (const u_char *pkt, int caplen, struct timeval tv,
   ipfix->sequence_number = 0;
   ipfix->observation_domain_id = 0;
 
-  if (psamp_pkts_until_template == -1)
-    psamp_init_template (&psamp_template);
-  if (psamp_pkts_until_template <= 0 ||
-      ipfix_template_expired (psamp_template_sent)) {
-    u_int copy, copies =
-      psamp_initial_done ? 1 : ipfix_get_template_initial_count ();
-
-    memcpy (&packet[offset], &psamp_template, sizeof (psamp_template));
-    ipfix->length = htons (offset + sizeof (psamp_template));
-    for (copy = 0; copy < copies; copy++)
-      if (send_ipfix_destinations (target->num_destinations,
-                                   target->destinations, 0, packet,
-                                   offset + sizeof (psamp_template), 0, 0) < 0)
-        return (-1);
-    psamp_initial_done = 1;
-    psamp_pkts_until_template = ipfix_get_template_refresh_packets ();
-    psamp_template_sent = ipfix_monotonic_seconds ();
+  if (psamp_pkts_until_template <= 0 || ipfix_template_expired ()) {
+    if (psamp_send_template (target, now.tv_sec) < 0)
+      return (-1);
   }
 
   dh = (struct IPFIX_SET_HEADER *) &packet[offset];

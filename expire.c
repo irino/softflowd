@@ -30,6 +30,7 @@
  *   functions. This file was split from softflowd.c.
  */
 
+#include "psamp.h"
 #include "softflowd.h"
 #include "expire.h"
 #include "flow.h"
@@ -307,6 +308,30 @@ check_expired (struct FLOWTRACK *ft, struct NETFLOW_TARGET *target,
   }
 
   return (r == -1 ? -1 : num_expired);
+}
+
+/**
+ * @brief Send the NetFlow v9, IPFIX or PSAMP templates without flow records.
+ *
+ * @param ft     Flow tracking state.
+ * @param target Destinations.
+ */
+void
+send_templates (struct FLOWTRACK *ft, struct NETFLOW_TARGET *target) {
+  struct SENDPARAMETER sp = { NULL, 0, target, if_index, &ft->param,
+    verbose_flag };
+  netflow_send_func_t *func = ft->param.bidirection == 1
+    ? target->dialect->bidir_func : target->dialect->func;
+
+  if (ft->param.is_psamp) {
+    if (psamp_send_template (target, time (NULL)) < 0)
+      logit (LOG_WARNING, "Unable to send templates");
+    return;
+  }
+  if (func == NULL)
+    func = target->dialect->func;
+  if (func (sp) < 0)
+    logit (LOG_WARNING, "Unable to send templates");
 }
 
 /**

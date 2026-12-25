@@ -60,6 +60,8 @@
 #define PSAMP_SOFTFLOWD_TEMPLATE_ID 3072
 
 int
+psamp_send_template (struct NETFLOW_TARGET *target, time_t export_time);
+int
 send_psamp (const u_char *pkt, int caplen, struct timeval tv,
             struct NETFLOW_TARGET *target, uint64_t total_packets,
             int adjust_time);

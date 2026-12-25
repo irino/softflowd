@@ -204,9 +204,7 @@ packets. The default is 16.
 
 **\--template-refresh-seconds** *seconds*
 
-Also send the templates again with the next data when this time has passed
-since they were sent. The default is 0, which disables this. Templates are
-not sent while there is no data.
+Send the templates again when this time has passed since they were sent. The default is 600, and 0 disables this. Over UDP with a live capture, they are sent even while there is no data; otherwise they are sent with the next data.
 
 **\--max-l4-payload-size** *bytes*
 

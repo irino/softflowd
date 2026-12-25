@@ -29,6 +29,7 @@
  *   into packets.
  */
 
+#include <limits.h>
 #include "export_common.h"
 #include "ipfix.h"
 #include "common.h"
@@ -253,25 +254,51 @@ ipfix_get_template_refresh_packets (void) {
 /**
  * @brief Seconds of a clock that does not jump.
  */
-time_t
-ipfix_monotonic_seconds (void) {
+static time_t
+monotonic_seconds (void) {
   struct timespec ts = { 0, 0 };
 
   clock_gettime (CLOCK_MONOTONIC, &ts);
   return ts.tv_sec;
 }
 
+/** When templates were last sent; valid if ipfix_template_sent_once. */
+static time_t ipfix_template_sent_at = 0;
+static int ipfix_template_sent_once = 0;
+
 /**
- * @brief Whether templates are old enough to be sent again. This is checked
- * when data is sent.
+ * @brief Record that the templates were sent.
+ */
+void
+ipfix_templates_were_sent (void) {
+  ipfix_template_sent_at = monotonic_seconds ();
+  ipfix_template_sent_once = 1;
+}
+
+/**
+ * @brief Milliseconds until the templates are old enough to be sent again.
  *
- * @param sent When they were sent, from ipfix_monotonic_seconds ().
+ * @return -1 if no template was sent yet or the time condition is disabled.
  */
 int
-ipfix_template_expired (time_t sent) {
-  return ipfix_template_refresh_seconds != 0 &&
-         ipfix_monotonic_seconds () - sent >=
-         (time_t) ipfix_template_refresh_seconds;
+ipfix_template_wait_ms (void) {
+  time_t left;
+
+  if (ipfix_template_refresh_seconds == 0 || !ipfix_template_sent_once)
+    return -1;
+  left = ipfix_template_sent_at + (time_t) ipfix_template_refresh_seconds -
+    monotonic_seconds ();
+  if (left <= 0)
+    return 0;
+  return left > INT_MAX / 1000 ? INT_MAX : (int) left * 1000;
+}
+
+/**
+ * @brief Whether the templates are old enough to be sent again.
+ */
+int
+ipfix_template_expired (void) {
+  return ipfix_template_wait_ms () == 0;
 }
 
 /**
@@ -383,7 +410,6 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
   u_int64_t *flows_exported = &param->flows_exported;
   u_int64_t *records_sent = &param->records_sent;
   static u_int sequence = 1;
-  static time_t template_sent = 0;
   static int initial_done = 0;
   u_int copy, copies;
   /* Set when the templates left no room for a record: send it first. */
@@ -404,14 +430,14 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
   }
 
   last_valid = num_packets = 0;
-  for (j = 0; j < (u_int) num_flows;) {
+  for (j = 0; j < (u_int) num_flows || num_flows == 0;) {
     memset (packet, 0, sizeof (packet));
     offset = export_build_flow_header (packet, version, param);
     header_records = 0;
     option_data_records = 0;
 
     with_template = !skip_template &&
-      (ipfix_pkts_until_template <= 0 || ipfix_template_expired (template_sent));
+      (ipfix_pkts_until_template <= 0 || ipfix_template_expired ());
     skip_template = 0;
     if (with_template) {
       /* The templates may not fit in one packet: build them aside, then copy
@@ -423,7 +449,7 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
 
       ipfix_put_templates (sets, &sets_len, bi_flag, version, &sp);
       ipfix_pkts_until_template = ipfix_template_refresh_packets;
-      template_sent = ipfix_monotonic_seconds ();
+      ipfix_templates_were_sent ();
       /* RFC 7011 section 8.4: before the first data, the templates can be sent
        * several times in messages of their own. */
       copies = initial_done ? 1 : ipfix_template_initial_count;
@@ -463,6 +489,18 @@ send_ipfix_flows (struct SENDPARAMETER sp, u_int8_t bi_flag,
           offset = export_build_flow_header (packet, version, param);
         }
       }
+    }
+
+    if (num_flows == 0) {
+      /* Templates only, sent because of time. */
+      if (header_records > 0) {
+        if (send_template_packet (target, packet, offset, header_records,
+                                  option_data_records, version, &sequence,
+                                  verbose_flag) < 0)
+          return (-1);
+        num_packets++;
+      }
+      break;
     }
 
     dh = NULL;

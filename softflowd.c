@@ -109,6 +109,7 @@ main (int argc, char **argv) {
   clock_t boottime = clock();
   char *bpf_prog;
   extern int optind;
+  int templates_by_time;
   int linktype = 0, ctlsock, err, r, dest_idx;
   int stop_collection_flag, exit_request;
   pcap_t *pcap = NULL;
@@ -325,6 +326,12 @@ main (int argc, char **argv) {
            "IPFIX messages fit in the path MTU (RFC 7011)",
            cfg.max_l4_payload_size, IPFIX_SOFTFLOWD_MIN_L4_PAYLOAD_SIZE);
 
+  /* RFC 7011 section 8.4: over UDP, the templates are sent again after a time
+   * even while there is no data. */
+  templates_by_time = cfg.capfile == NULL && cfg.protocol == IPPROTO_UDP &&
+    (flowtrack.param.is_psamp || target.dialect->version == 9 ||
+     target.dialect->version == NF_VERSION_IPFIX);
+
   /* Main processing loop */
   gettimeofday (&flowtrack.param.system_boot_time, NULL);
   stop_collection_flag = 0;
@@ -376,6 +383,12 @@ main (int argc, char **argv) {
       FLOWTRACK_LOCK();
       timeout_ms = next_expire (&flowtrack);
       FLOWTRACK_UNLOCK();
+      if (templates_by_time) {
+        int wait_ms = ipfix_template_wait_ms ();
+
+        if (wait_ms >= 0 && (timeout_ms < 0 || wait_ms < timeout_ms))
+          timeout_ms = wait_ms;
+      }
       r = poll (pl, (ctlsock == -1) ? 1 : 2, timeout_ms);
       if (r == -1 && errno != EINTR) {
         logit (LOG_ERR, "Exiting on poll: %s", strerror (errno));
@@ -496,6 +509,8 @@ main (int argc, char **argv) {
         goto expiry_check;
       }
     }
+    if (templates_by_time && ipfix_template_expired ())
+      send_templates (&flowtrack, &target);
     FLOWTRACK_UNLOCK();
   }
 
