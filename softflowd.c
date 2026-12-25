@@ -391,7 +391,14 @@ main (int argc, char **argv) {
       timeout_ms = next_expire (&flowtrack);
       FLOWTRACK_UNLOCK();
       if (templates_by_time) {
-        int wait_ms = ipfix_template_wait_ms ();
+        int wait_ms;
+
+#ifdef ENABLE_PTHREAD
+        /* -M: an export thread may be the one that sends the first template. */
+        if (use_thread)
+          wait_for_export_threads ();
+#endif /* ENABLE_PTHREAD */
+        wait_ms = ipfix_template_wait_ms ();
 
         if (wait_ms >= 0 && (timeout_ms < 0 || wait_ms < timeout_ms))
           timeout_ms = wait_ms;
@@ -516,8 +523,21 @@ main (int argc, char **argv) {
         goto expiry_check;
       }
     }
-    if (templates_by_time && ipfix_template_expired ())
-      send_templates (&flowtrack, &target);
+    if (templates_by_time) {
+#ifdef ENABLE_PTHREAD
+      /* The other threads and send_templates () share the exporter state. */
+      if (use_thread) {
+        wait_for_export_threads ();
+        if (flowtrack.param.is_psamp) {
+          FLOWTRACK_UNLOCK();
+          wait_for_packet_loop_idle ();
+          FLOWTRACK_LOCK();
+        }
+      }
+#endif /* ENABLE_PTHREAD */
+      if (ipfix_template_expired ())
+        send_templates (&flowtrack, &target);
+    }
     FLOWTRACK_UNLOCK();
   }
 
