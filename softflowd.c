@@ -380,6 +380,13 @@ main (int argc, char **argv) {
         pl[1].events = POLLIN | POLLERR | POLLHUP;
       }
 
+#ifdef ENABLE_PTHREAD
+      /* -M: the flows of the last packet must be in the table, or the wait
+       * would not end when they expire. */
+      if (use_thread)
+        wait_for_packet_loop_idle ();
+#endif /* ENABLE_PTHREAD */
+
       FLOWTRACK_LOCK();
       timeout_ms = next_expire (&flowtrack);
       FLOWTRACK_UNLOCK();
