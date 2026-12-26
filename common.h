@@ -36,7 +36,9 @@
 /** Makes the BSD-style struct ip, tcphdr and udphdr visible on Linux. */
 #define _BSD_SOURCE     /* Needed for BSD-style struct ip,tcp,udp on Linux */
 /** The recommended replacement of _BSD_SOURCE on Linux. */
+#ifndef _DEFAULT_SOURCE
 #define _DEFAULT_SOURCE /* It is recommended to use instead of _BSD_SOURCE on Linux */
+#endif
 
 #include <sys/types.h>
 #include <sys/stat.h>

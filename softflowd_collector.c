@@ -37,6 +37,11 @@
 #include "config.h"
 #endif
 
+/** The recommended replacement of _BSD_SOURCE on Linux. */
+#ifndef _DEFAULT_SOURCE
+#define _DEFAULT_SOURCE /* It is recommended to use instead of _BSD_SOURCE on Linux */
+#endif
+
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <sys/types.h>
