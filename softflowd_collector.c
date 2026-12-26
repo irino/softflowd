@@ -179,15 +179,12 @@ struct decoder {
   int records_unknown; /**< a data set had no template: not all were counted */
   struct seqstate *seqs;
   size_t nseqs, capseqs;
+  collector_record_fn *record_fn; /**< given the records of accepted messages */
+  void *record_ctx;
+  uint32_t export_time; /**< of the message being decoded */
 };
 
 /** A field of a data record: the type and the value, which may be cut. */
-struct rawfield {
-  uint16_t type;
-  uint32_t pen;
-  const uint8_t *p;
-  size_t len;
-};
 
 /** How the times of a flow are worked out. */
 struct timectx {
@@ -624,7 +621,7 @@ enterprise_key (char *key, size_t size, uint32_t pen, uint16_t type) {
  * @param f The flow, cleared.
  */
 static void
-flow_from_fields (const struct rawfield *rec, size_t n, const struct timectx *tc, struct flow *f) {
+flow_from_fields (const struct collector_field *rec, size_t n, const struct timectx *tc, struct flow *f) {
   size_t i;
   int have_icmp = 0, have_first = 0, have_last = 0;
   uint64_t icmp = 0, first = 0, last = 0;
@@ -745,7 +742,7 @@ decode_records (struct decoder *d, const uint8_t *body, size_t blen, const struc
   size_t fixed = 0, off = 0, i;
   size_t variable = 0; /* at least one octet each in a record */
   int rc = 0;
-  struct rawfield *rec;
+  struct collector_field *rec;
 
   for (i = 0; i < t->nfields; i++) {
     if (t->fields[i].len == VARIABLE_LEN)
@@ -790,6 +787,8 @@ decode_records (struct decoder *d, const uint8_t *body, size_t blen, const struc
         if (rec[i].pen == 0 && rec[i].type == T_SYSTEM_INIT_MS && rec[i].len == 8)
           sysinit_store (d, exporter, domain, be64 (rec[i].p));
     } else {
+      if (!tc.is_v9 && d->record_fn != NULL)
+        d->record_fn (d->record_ctx, d->export_time, rec, t->nfields);
       if (!tc.is_v9) {
         struct sysinit *s = sysinit_find (d, exporter, domain);
         tc.has_sysinit = s != NULL;
@@ -1313,6 +1312,38 @@ static void
 on_signal (int sig) {
   (void) sig;
   stop_requested = 1;
+}
+
+struct decoder *
+collector_decoder_new (collector_record_fn *fn, void *ctx) {
+  struct decoder *d = xrealloc (NULL, sizeof (*d));
+
+  memset (d, 0, sizeof (*d));
+  d->record_fn = fn;
+  d->record_ctx = ctx;
+  return d;
+}
+
+const char *
+collector_decoder_receive (struct decoder *d, const uint8_t *data, size_t len, const char *address, uint16_t port) {
+  struct flows flows = { 0 };
+  collector_record_fn *fn = d->record_fn;
+
+  d->port = port;
+  /* A message that turns out to be malformed is discarded as a whole (RFC 7011
+   * section 9.1): decode it once before any record is handed over. */
+  d->record_fn = NULL;
+  decoder_feed (d, data, len, address, &flows);
+  d->record_fn = fn;
+  if (d->has_header && fn != NULL) {
+    d->export_time = d->version == 10 ? be32 (data + 4) : 0;
+    decoder_feed (d, data, len, address, &flows);
+  }
+  flows_clear (&flows);
+  free (flows.v);
+  if (d->has_header)
+    return NULL;
+  return d->nnotes > 0 ? d->notes[0] : "Malformed packet";
 }
 
 /**
