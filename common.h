@@ -111,6 +111,9 @@
  */
 #define MEMCPY(dst, src, obj) memcpy ((dst), (src), sizeof (obj))
 #else
+/**
+ * Copy sizeof (obj) bytes from src to dst using direct assignment (__typeof__).
+ */
 #define MEMCPY(dst, src, obj) \
   (*(__typeof__ (obj) *) (dst) = *(const __typeof__ (obj) *) (src))
 #endif
@@ -259,10 +262,24 @@ struct ip6_ext {
 
 /* following lines are copy from unistd.h in Linux for avoidance warnings in compilation */
 #if defined(HAVE_SETRESGID) && !defined(_GNU_SOURCE)
+/**
+ * @brief Set the real, effective, and saved GID.
+ * @param __ruid Real GID
+ * @param __euid Effective GID
+ * @param __suid Saved GID
+ * @return 0 on success, or -1 on error.
+ */
 extern int
 setresgid (uid_t __ruid, uid_t __euid, uid_t __suid);
 #endif
 #if defined(HAVE_SETRESUID) && !defined(_GNU_SOURCE)
+/**
+ * @brief Set the real, effective, and saved UID.
+ * @param __ruid Real UID
+ * @param __euid Effective UID
+ * @param __suid Saved UID
+ * @return 0 on success, or -1 on error.
+ */
 extern int
 setresuid (uid_t __ruid, uid_t __euid, uid_t __suid);
 #endif

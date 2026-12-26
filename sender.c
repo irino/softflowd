@@ -206,9 +206,18 @@ timeval_sub_ms (const struct timeval *t1, const struct timeval *t2) {
  *
  * Pending socket errors (e.g. from ICMP) are cleared before each send.
  *
- * @param data_records NULL, or the number of Data Records in the IPFIX message
+ * @param num_destinations Number of entries in destinations.
+ * @param destinations     Destination sockets.
+ * @param is_loadbalance   Non-zero to send to one destination per call (round
+ * robin) instead of all.
+ * @param packet           Packet to send.
+ * @param size             Length of packet in bytes.
+ * @param data_records     NULL, or the number of Data Records in the IPFIX message
  * in packet: its Sequence Number is then set for each destination (RFC 7011
  * section 3.1).
+ * @param verbose          Non-zero to log the packet length at debug level.
+ * @return -1 if the send of load-balance mode failed, 1 in load-balance mode,
+ * otherwise the number of destinations that the packet was sent to.
  *
  * The other parameters and the return value are those of
  * send_multi_destinations ().
@@ -278,8 +287,17 @@ send_multi_destinations (int num_destinations,
 /**
  * @brief Send an IPFIX message, with the Sequence Number of each destination.
  *
- * @param data_records Number of Data Records in the message, Options Data
+ * @param num_destinations Number of entries in destinations.
+ * @param destinations     Destination sockets.
+ * @param is_loadbalance   Non-zero to send to one destination per call (round
+ * robin) instead of all.
+ * @param packet           Packet to send.
+ * @param size             Length of packet in bytes.
+ * @param data_records     Number of Data Records in the message, Options Data
  * Records included.
+ * @param verbose          Non-zero to log the packet length at debug level.
+ * @return -1 if the send of load-balance mode failed, 1 in load-balance mode,
+ * otherwise the number of destinations that the packet was sent to.
  *
  * The other parameters and the return value are those of
  * send_multi_destinations ().

@@ -264,6 +264,7 @@ monotonic_seconds (void) {
 
 /** When templates were last sent; valid if ipfix_template_sent_once. */
 static time_t ipfix_template_sent_at = 0;
+/** Flag indicating whether templates have been sent at least once. */
 static int ipfix_template_sent_once = 0;
 
 /**

@@ -101,7 +101,10 @@ export_encoder_fn enc_interfaceName;
 
 /* RFC 7011: Micro and Nano IEs have the same NTP encoding (sections 6.1.9 and
  * 6.1.10), but the microsecond forms clear the low 11 bits of the fraction. */
-export_encoder_fn enc_flowStartNanoSeconds, enc_flowEndNanoSeconds;
+/** Flow start timestamp in nanoseconds encoder */
+export_encoder_fn enc_flowStartNanoSeconds;
+/** Flow end timestamp in nanoseconds encoder */
+export_encoder_fn enc_flowEndNanoSeconds;
 
 /** @brief A field of a template, and the function that encodes its value. */
 struct EXPORT_FIELD_SPECIFIER_ENCODER {

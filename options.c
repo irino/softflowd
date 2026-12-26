@@ -46,9 +46,11 @@
 
 /** The value that getopt_long () returns for --max-l4-payload-size, which has no short option. */
 #define OPT_MAX_L4_PAYLOAD_SIZE 256
-/** The same for --template-refresh-packets and --template-refresh-seconds. */
+/** The value that getopt_long () returns for --template-refresh-packets. */
 #define OPT_TEMPLATE_REFRESH_PACKETS 257
+/** The value that getopt_long () returns for --template-refresh-seconds. */
 #define OPT_TEMPLATE_REFRESH_SECONDS 258
+/** The value that getopt_long () returns for --template-initial-count. */
 #define OPT_TEMPLATE_INITIAL_COUNT 259
 
 /**
