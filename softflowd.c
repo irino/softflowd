@@ -53,6 +53,7 @@
  */
 
 #include "softflowd.h"
+#include "softflowd_collector.h"
 #include "common.h"
 #include "log.h"
 #include "netflow.h"
@@ -132,6 +133,16 @@ main (int argc, char **argv) {
   pthread_cond_init (&read_cond, NULL);
 #endif /* ENABLE_PTHREAD */
   struct DAEMON_CONFIG cfg;
+
+  /* "softflowd --collector [options]": run as the collector.  It has its own
+   * options, so this is only accepted as the first argument.  Nothing of the
+   * exporter is set up. */
+  if (argc > 1 && strcmp (argv[1], "--collector") == 0) {
+    static char name[] = "softflowd --collector";
+
+    argv[1] = name;
+    return collector_main (argc - 1, argv + 1);
+  }
 
   closefrom (STDERR_FILENO + 1);
 

@@ -191,6 +191,13 @@ value must be between 1 and 10. MPLS label export is available for
 NetFlow v9 and IPFIX and is not used for NetFlow v1 and v5. By default
 no MPLS labels are exported.
 
+**\--collector** \[*options*\]
+
+Run as the simple collector of softflowd_collector instead of as an exporter.
+This has to be the first argument, and the arguments after it are those of the
+collector (see **softflowd \--collector \--help**). It reads data from the
+network and needs no privileges, so do not run it as root.
+
 **\--template-initial-count** *count*
 
 Over UDP, send the NetFlow v9, IPFIX or PSAMP templates this many times in

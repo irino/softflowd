@@ -174,6 +174,8 @@ usage (void) {
     "                          Largest L4 payload size of an IPFIX, NetFlow v9 or "
     "PSAMP packet,\n"
     "                          from 512 to 65507 (default: 1428)\n"
+    "  --collector [options]   Run as a collector (first argument only);\n"
+    "                          see --collector --help\n"
     "  --template-initial-count count\n"
     "                          Send templates this many times before the first\n"
     "                          data, over UDP (default: 1)\n"

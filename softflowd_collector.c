@@ -55,6 +55,7 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include "softflowd_collector.h"
 
 /** The CSV header line. */
 #define CSV_HEADER "ts,te,td,sa,da,sp,dp,pr,flg,stos,ipkt,ibyt,in,out,x"
@@ -1261,7 +1262,7 @@ on_signal (int sig) {
  * @return The exit status.
  */
 int
-main (int argc, char **argv) {
+collector_main (int argc, char **argv) {
   static const struct option longopts[] = {
     {"port", required_argument, NULL, 'p'},
     {"bind", required_argument, NULL, 'b'},
