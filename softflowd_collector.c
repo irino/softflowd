@@ -738,17 +738,19 @@ flow_from_fields (const struct rawfield *rec, size_t n, const struct timectx *tc
 static int
 decode_records (struct decoder *d, const uint8_t *body, size_t blen, const struct tmpl *t, int is_options, const char *exporter, uint32_t domain, struct timectx tc, struct flows *out) {
   size_t fixed = 0, off = 0, i;
-  int variable = 0, rc = 0;
+  size_t variable = 0; /* at least one octet each in a record */
+  int rc = 0;
   struct rawfield *rec;
 
   for (i = 0; i < t->nfields; i++) {
     if (t->fields[i].len == VARIABLE_LEN)
-      variable = 1;
+      variable++;
     else
       fixed += t->fields[i].len;
   }
   rec = xmalloc (t->nfields * sizeof (*rec));
-  while (off + fixed <= blen && (fixed || variable)) {
+  /* What is left and is shorter than any record is padding. */
+  while (off + fixed + variable <= blen && (fixed || variable)) {
     for (i = 0; i < t->nfields; i++) {
       size_t flen = t->fields[i].len;
       if (flen == VARIABLE_LEN) {
@@ -769,13 +771,12 @@ decode_records (struct decoder *d, const uint8_t *body, size_t blen, const struc
       }
       rec[i].type = t->fields[i].type;
       rec[i].pen = t->fields[i].pen;
-      if (off >= blen) {
-        rec[i].p = body + blen;
-        rec[i].len = 0;
-      } else {
-        rec[i].p = body + off;
-        rec[i].len = flen < blen - off ? flen : blen - off;
+      if (off > blen || flen > blen - off) {
+        rc = -1; /* the record passes the end of its set */
+        goto done;
       }
+      rec[i].p = body + off;
+      rec[i].len = flen;
       off += flen;
     }
     d->records++;
@@ -874,8 +875,10 @@ decode_v9 (struct decoder *d, const uint8_t *data, size_t len, const char *expor
 
     if (flen < 4)
       break;
+    if (off + flen > len)
+      return -1;
     body = data + off + 4;
-    blen = off + flen <= len ? (size_t) flen - 4 : len - off - 4;
+    blen = (size_t) flen - 4;
     if (fsid == 0 || fsid == 1) {
       if (decode_v9_templates (d, body, blen, exporter, domain, fsid == 1) != 0)
         return -1;
@@ -947,7 +950,7 @@ decode_ipfix (struct decoder *d, const uint8_t *data, size_t len, const char *ad
   /* An IPFIX Template belongs to its Transport Session, which over UDP
    * includes the source port (RFC 7011 section 8): key the templates by it. */
   char exporter[ADDR_LEN];
-  size_t length = be16 (data + 2), end = length < len ? length : len, off = 16;
+  size_t length = be16 (data + 2), off = 16;
   uint32_t export_time = be32 (data + 4), domain = be32 (data + 12);
   struct timectx tc;
 
@@ -955,18 +958,22 @@ decode_ipfix (struct decoder *d, const uint8_t *data, size_t len, const char *ad
   d->version = 10;
   d->has_seq = 1;
   d->seq = be32 (data + 8);
+  /* A message whose lengths do not agree is discarded as a whole (RFC 7011
+   * section 9.1). */
+  if (length < 16 || length > len)
+    return -1;
+  snprintf (exporter, sizeof (exporter), "%.50s %u", address, d->port);
   memset (&tc, 0, sizeof (tc));
   tc.export_ms = (int64_t) export_time * 1000;
-  while (off + 4 <= end) {
+  while (off + 4 <= length) {
     uint16_t sid = be16 (data + off), slen = be16 (data + off + 2);
     const uint8_t *body;
     size_t blen;
 
-    snprintf (exporter, sizeof (exporter), "%.50s %u", address, d->port);
-  if (slen < 4)
-      break;
+    if (slen < 4 || off + slen > length)
+      return -1;
     body = data + off + 4;
-    blen = off + slen <= len ? (size_t) slen - 4 : len - off - 4;
+    blen = (size_t) slen - 4;
     if (sid == 2 || sid == 3) {
       if (decode_ipfix_templates (d, body, blen, exporter, domain, sid == 3) != 0)
         return -1;
@@ -1435,6 +1442,14 @@ collector_main (int argc, char **argv) {
     if (text) {
       print_text (&dec, &flows, exporter);
     } else {
+      /* Say why a datagram was discarded (RFC 7011 section 9.1). */
+      if (!dec.has_header) {
+        for (i = 0; i < dec.nnotes; i++) {
+          char stamp[40];
+          format_stamp (stamp, sizeof (stamp));
+          fprintf (stderr, "%s %s\n", stamp, dec.notes[i]);
+        }
+      }
       for (i = 0; i < flows.n; i++)
         print_csv_row (stdout, &flows.v[i]);
     }
