@@ -905,6 +905,10 @@ decode_ipfix_templates (struct decoder *d, const uint8_t *body, size_t blen, con
     struct spec *specs;
 
     off += 4;
+    /* A Template Withdrawal has no field. It is ignored: only UDP is
+     * received (RFC 7011 section 8.4). */
+    if (nfields == 0)
+      continue;
     if (options)
       off += 2; /* the number of scope fields; they are ordinary fields */
     specs = xmalloc (nfields * sizeof (*specs));
