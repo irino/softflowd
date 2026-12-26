@@ -1276,7 +1276,7 @@ usage (FILE *fp) {
            "Usage: softflowd_collector [-p port] [-b address] [-4 | -6] [-t]\n"
            "Print NetFlow v1, v5, v9 and IPFIX flows received on a UDP port (CSV with\n"
            "the column names of nfdump; with -t the lines of collector.pl).\n"
-           "  -p, --port port      UDP port to listen on (default: 2055)\n"
+           "  -p, --port port      UDP port to listen on (default: 4739)\n"
            "  -b, --bind address   address to listen on (default: 127.0.0.1, or ::1 with -6)\n"
            "  -4, --ipv4           listen on IPv4 (the default)\n"
            "  -6, --ipv6           listen on IPv6\n"
@@ -1312,7 +1312,7 @@ collector_main (int argc, char **argv) {
     {"log-sequence-gaps", no_argument, NULL, OPT_LOG_SEQUENCE_GAPS},
     {NULL, 0, NULL, 0}};
   const char *bind_arg = NULL;
-  char port[16] = "2055", *end;
+  char port[16] = "4739", *end;
   int ipv4 = 0, ipv6 = 0, text = 0, c, fd, rcvbuf = 4 << 20;
   int log_gaps = 0;
   long portnum;
