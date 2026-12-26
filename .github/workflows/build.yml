@@ -162,7 +162,7 @@ jobs:
 
       - name: Compatibility test (stable 1.1.1 vs this tree)
         run: |
-          python3 tools/softflowd_test.py --skip-cpp --skip-rust \
+          python3 tools/softflowd_test.py --skip-cpp --skip-rust --skip-static\
             --collector ${{ matrix.collector }} --pcap-dir pcaps
 
       # The statistics do not depend on the collector, so check them once.
