@@ -169,6 +169,7 @@ struct decoder {
   int version;    /**< and this is its version */
   int has_seq;    /**< it has a sequence number */
   uint32_t seq;
+  uint16_t port;       /**< source port of the datagram, set by the caller */
   uint32_t records;    /**< Data Records of the last datagram */
   int records_unknown; /**< a data set had no template: not all were counted */
   struct seqstate *seqs;
@@ -942,7 +943,10 @@ decode_ipfix_templates (struct decoder *d, const uint8_t *body, size_t blen, con
  * @return 0 for success, -1 when it is malformed.
  */
 static int
-decode_ipfix (struct decoder *d, const uint8_t *data, size_t len, const char *exporter, struct flows *out) {
+decode_ipfix (struct decoder *d, const uint8_t *data, size_t len, const char *address, struct flows *out) {
+  /* An IPFIX Template belongs to its Transport Session, which over UDP
+   * includes the source port (RFC 7011 section 8): key the templates by it. */
+  char exporter[ADDR_LEN];
   size_t length = be16 (data + 2), end = length < len ? length : len, off = 16;
   uint32_t export_time = be32 (data + 4), domain = be32 (data + 12);
   struct timectx tc;
@@ -958,7 +962,8 @@ decode_ipfix (struct decoder *d, const uint8_t *data, size_t len, const char *ex
     const uint8_t *body;
     size_t blen;
 
-    if (slen < 4)
+    snprintf (exporter, sizeof (exporter), "%.50s %u", address, d->port);
+  if (slen < 4)
       break;
     body = data + off + 4;
     blen = off + slen <= len ? (size_t) slen - 4 : len - off - 4;
@@ -1423,11 +1428,10 @@ collector_main (int argc, char **argv) {
       inet_ntop (AF_INET6, &((struct sockaddr_in6 *) &from)->sin6_addr, exporter, sizeof (exporter));
     else
       inet_ntop (AF_INET, &((struct sockaddr_in *) &from)->sin_addr, exporter, sizeof (exporter));
+    dec.port = ntohs (from.ss_family == AF_INET6 ? ((struct sockaddr_in6 *) &from)->sin6_port : ((struct sockaddr_in *) &from)->sin_port);
     decoder_feed (&dec, buf, (size_t) n, exporter, &flows);
-    if (log_gaps) {
-      uint16_t from_port = from.ss_family == AF_INET6 ? ((struct sockaddr_in6 *) &from)->sin6_port : ((struct sockaddr_in *) &from)->sin_port;
-      check_sequence (&dec, buf, exporter, ntohs (from_port));
-    }
+    if (log_gaps)
+      check_sequence (&dec, buf, exporter, dec.port);
     if (text) {
       print_text (&dec, &flows, exporter);
     } else {
