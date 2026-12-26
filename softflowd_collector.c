@@ -58,6 +58,8 @@
 #include "softflowd_collector.h"
 
 /** The CSV header line. */
+/** Enterprise number of the reverse elements of a biflow (RFC 5103). */
+#define PEN_REVERSE 29305
 #define CSV_HEADER "ts,te,td,sa,da,sp,dp,pr,flg,stos,ipkt,ibyt,in,out,x"
 /** The largest UDP datagram. */
 #define MAX_DATAGRAM 65535
@@ -125,6 +127,7 @@ struct flows {
 /** The type and the length of a field of a template. */
 struct spec {
   uint16_t type, len;
+  uint32_t pen; /**< enterprise number; 0 for the elements of IANA */
 };
 
 /** A template (or options template) of an exporter. */
@@ -175,6 +178,7 @@ struct decoder {
 /** A field of a data record: the type and the value, which may be cut. */
 struct rawfield {
   uint16_t type;
+  uint32_t pen;
   const uint8_t *p;
   size_t len;
 };
@@ -585,6 +589,28 @@ decode_fixed (struct decoder *d, const uint8_t *data, size_t len, int version, s
 }
 
 /**
+ * @brief The name in the x column of an enterprise element.
+ *
+ * The reverse direction of a biflow (RFC 5103) is rpkt, rbyt, rflg, rtos or
+ * r<number>; other elements are e<enterprise number>.<number>.
+ */
+static void
+enterprise_key (char *key, size_t size, uint32_t pen, uint16_t type) {
+  if (pen != PEN_REVERSE)
+    snprintf (key, size, "e%lu.%u", (unsigned long) pen, type);
+  else if (type == T_PACKETS)
+    snprintf (key, size, "rpkt");
+  else if (type == T_OCTETS)
+    snprintf (key, size, "rbyt");
+  else if (type == T_TCP_FLAGS)
+    snprintf (key, size, "rflg");
+  else if (type == T_TOS)
+    snprintf (key, size, "rtos");
+  else
+    snprintf (key, size, "r%u", type);
+}
+
+/**
  * @brief Make a flow from the fields of a v9 or IPFIX data record.
  * @param rec The fields.
  * @param n The number of fields.
@@ -605,7 +631,11 @@ flow_from_fields (const struct rawfield *rec, size_t n, const struct timectx *tc
     size_t len = rec[i].len;
     char key[24];
 
-    if ((t == T_SRC4 || t == T_DST4) && len == 4) {
+    /* An enterprise element is not the IANA one with the same number. */
+    if (rec[i].pen != 0) {
+      enterprise_key (key, sizeof (key), rec[i].pen, t);
+      flow_set_extra (f, key, raw_value (p, len));
+    } else if ((t == T_SRC4 || t == T_DST4) && len == 4) {
       format_ipv4 (p, t == T_SRC4 ? f->sa : f->da);
     } else if ((t == T_SRC6 || t == T_DST6) && len == 16) {
       format_ipv6 (p, t == T_SRC6 ? f->sa : f->da);
@@ -737,6 +767,7 @@ decode_records (struct decoder *d, const uint8_t *body, size_t blen, const struc
         }
       }
       rec[i].type = t->fields[i].type;
+      rec[i].pen = t->fields[i].pen;
       if (off >= blen) {
         rec[i].p = body + blen;
         rec[i].len = 0;
@@ -749,7 +780,7 @@ decode_records (struct decoder *d, const uint8_t *body, size_t blen, const struc
     d->records++;
     if (is_options) {
       for (i = 0; i < t->nfields; i++)
-        if (rec[i].type == T_SYSTEM_INIT_MS && rec[i].len == 8)
+        if (rec[i].pen == 0 && rec[i].type == T_SYSTEM_INIT_MS && rec[i].len == 8)
           sysinit_store (d, exporter, domain, be64 (rec[i].p));
     } else {
       if (!tc.is_v9) {
@@ -796,6 +827,7 @@ decode_v9_templates (struct decoder *d, const uint8_t *body, size_t blen, const 
     specs = xmalloc (nspecs * sizeof (*specs));
     for (i = 0; i < nspecs; i++) {
       specs[i].type = be16 (body + off + 4 * i);
+      specs[i].pen = 0; /* NetFlow v9 has no enterprise elements */
       specs[i].len = be16 (body + off + 4 * i + 2);
     }
     if (options) {
@@ -885,8 +917,15 @@ decode_ipfix_templates (struct decoder *d, const uint8_t *body, size_t blen, con
       ie = be16 (body + off);
       specs[i].len = be16 (body + off + 2);
       off += 4;
-      if (ie & 0x8000)
-        off += 4; /* the enterprise number; the field is kept as "type" */
+      specs[i].pen = 0;
+      if (ie & 0x8000) {
+        if (off + 4 > blen) {
+          free (specs);
+          return -1;
+        }
+        specs[i].pen = be32 (body + off);
+        off += 4;
+      }
       specs[i].type = ie & 0x7FFF;
     }
     tmpl_store (d, 10, exporter, domain, tid, options, specs, nfields);
