@@ -301,7 +301,10 @@ Specify length for packet capture (snaplen).
 
 **-R** *receive_port*, **\--psamp-port** *receive_port*
 
-Specify port number for PSAMP receive mode. If *receive_port* is not in
+Specify port number for PSAMP receive mode. The frames of the received
+dataLinkFrameSection records are metered; they are taken to be Ethernet.
+Records are decoded with the templates of their sender, so those received
+before a template are dropped. If *receive_port* is not in
 the range 0 to 65535, the error is reported with the usage and the
 default port 4739 is used.
 

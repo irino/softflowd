@@ -412,6 +412,10 @@ Specify periodical sampling rate (denominator).
 Specify length for packet capture (snaplen).
 .It Fl R Ar receive_port , Fl \-psamp-port Ar receive_port
 Specify port number for PSAMP receive mode.
+The frames of the received dataLinkFrameSection records are metered; they are
+taken to be Ethernet.
+Records are decoded with the templates of their sender, so those received
+before a template are dropped.
 If
 .Ar receive_port
 is not in the range 0 to 65535, the error is reported with the usage and the

@@ -34,6 +34,7 @@
 #include "ipfix.h"
 #include "psamp.h"
 #include <pcap.h>
+#include "softflowd_collector.h"
 
 /** Size of the fixed-size fields that precede the frame section. */
 #define PSAMP_FIXED_FIELDS_SIZE (sizeof (u_int64_t) + sizeof (struct ntp_time_t) + sizeof (u_int16_t))
@@ -194,81 +195,134 @@ send_psamp (const u_char *pkt, int caplen, struct timeval tv,
 /** The longest IPFIX message: the Length field of the header has 16 bits. */
 #define IPFIX_MAX_MESSAGE_SIZE 65535
 
+/** Value of an unsigned integer field, which may have a reduced size. */
+static uint64_t
+field_value (const struct collector_field *f) {
+  uint64_t v = 0;
+  size_t i;
+
+  for (i = 0; i < f->len && i < sizeof (v); i++)
+    v = (v << 8) | f->p[i];
+  return v;
+}
+
 /**
- * @brief Receive one PSAMP packet from a socket and feed it to flow_cb() as if it had been captured.
+ * @brief Give the frame of a PSAMP record to the flow tracker.
  *
- * Only PSAMP data records originated by softflowd itself are processed.
+ * Records without dataLinkFrameSection are ignored. The frame is taken to be
+ * Ethernet.
  *
- * @param rsock   UDP socket to read from.
- * @param cb_ctxt Context passed on to flow_cb().
- * @return 1 if a record was processed, 0 if the set is not a softflowd PSAMP data record, -1 on error.
+ * @param ctx         The struct CB_CTXT of flow_cb ().
+ * @param export_time Export time of the message, used without an observation
+ *                    time.
+ * @param fields      Fields of the record.
+ * @param n           Number of fields.
  */
-int
-recv_psamp (int rsock, struct CB_CTXT *cb_ctxt) {
-  /* RFC 7011 section 10: any IPFIX message, whatever --max-l4-payload-size is. */
-  char buf[IPFIX_MAX_MESSAGE_SIZE];
-  struct IPFIX_HEADER *ipfix = (struct IPFIX_HEADER *) buf;
-  struct ntp_time_t ntptime;
-  struct timeval tv;
-  uint16_t exportedOctets;
+static void
+psamp_record (void *ctx, uint32_t export_time, const struct collector_field *fields, size_t n) {
+  const struct collector_field *frame = NULL;
+  struct timeval tv = { export_time, 0 };
   struct pcap_pkthdr pkthdr;
-  int recvsize = 0;
-  int offset = 0;
-  int msg_end, set_end;
-  memset (buf, 0, sizeof (buf));
-  recvsize = recv (rsock, buf, sizeof (buf), 0);
-  if (recvsize < 0) {
-    perror ("recv");
-    return -1;
-  } else if ((size_t) recvsize <
-             (sizeof (struct IPFIX_HEADER) +
-              sizeof (struct IPFIX_SET_HEADER) + sizeof (uint64_t) +
-              sizeof (struct ntp_time_t) + sizeof (uint16_t))) {
-    logit (LOG_DEBUG, "recv_psamp: recvsize: %d is shorter than needed size",
-           recvsize);
-    return -1;
+  uint64_t frame_size = 0, exported = 0;
+  size_t i;
+
+  for (i = 0; i < n; i++) {
+    const struct collector_field *f = &fields[i];
+
+    if (f->pen != 0)
+      continue;
+    switch (f->type) {
+    case PSAMP_dataLinkFrameSection:
+      frame = f;
+      break;
+    case PSAMP_dataLinkFrameSize:
+      frame_size = field_value (f);
+      break;
+    case PSAMP_sectionExportedOctets:
+      exported = field_value (f);
+      break;
+    case PSAMP_observationTimeSeconds:
+      tv.tv_sec = field_value (f);
+      break;
+    case PSAMP_observationTimeMilliseconds:
+      tv.tv_sec = field_value (f) / 1000;
+      tv.tv_usec = (field_value (f) % 1000) * 1000;
+      break;
+    case PSAMP_observationTimeMicroseconds:
+    case PSAMP_observationTimeNanoseconds:
+      if (f->len == sizeof (struct ntp_time_t)) {
+        struct ntp_time_t ntptime;
+
+        memcpy (&ntptime, f->p, sizeof (ntptime));
+        ntptime.second = ntohl (ntptime.second);
+        ntptime.fraction = ntohl (ntptime.fraction);
+        conv_ntp_to_unix (ntptime, &tv);
+      }
+      break;
+    }
   }
-  offset = sizeof (struct IPFIX_HEADER);
-  struct IPFIX_SET_HEADER *sh = (struct IPFIX_SET_HEADER *) &buf[offset];
-  offset += sizeof (struct IPFIX_SET_HEADER);
-  if (ntohs (ipfix->version) != NF_VERSION_IPFIX)
-    return -1;
-  /* RFC 7011 section 9.1: discard a malformed message.  The message has to be
-   * in the datagram, and the set in the message. */
-  msg_end = ntohs (ipfix->length);
-  set_end = sizeof (struct IPFIX_HEADER) + ntohs (sh->length);
-  if (msg_end > recvsize || set_end > msg_end || ntohs (sh->length) < sizeof (*sh))
-    return -1;
-  if (ntohs (sh->set_id) != PSAMP_SOFTFLOWD_TEMPLATE_ID)
-    return 0;  // This function only processes psamp data records originated by softflowd.
-
-  /* The set has to hold the fixed fields. */
-  if (set_end < offset + (int) (sizeof (uint64_t) + sizeof (struct ntp_time_t) +
-                                sizeof (uint16_t)))
-    return -1;
-
-  // disregard selectionSequenceId
-  offset += sizeof (uint64_t);
-
-  // observationTimeMicroseconds
-  MEMCPY (&ntptime, &buf[offset], ntptime);
-  offset += sizeof (struct ntp_time_t);
-  ntptime.second = ntohl (ntptime.second);
-  ntptime.fraction = ntohl (ntptime.fraction);
-  conv_ntp_to_unix (ntptime, &tv);
+  if (frame == NULL)
+    return;
   /* pcap_pkthdr.ts is a struct bpf_timeval on some platforms (e.g. OpenBSD),
    * so it cannot be passed to conv_ntp_to_unix() directly. */
   pkthdr.ts.tv_sec = tv.tv_sec;
   pkthdr.ts.tv_usec = tv.tv_usec;
+  pkthdr.caplen = frame->len;
+  pkthdr.len = frame_size != 0 ? frame_size : frame->len;
+  /* A section of a fixed length can be longer than what was captured. */
+  if (exported != 0) {
+    pkthdr.len = exported;
+    if (exported < pkthdr.caplen)
+      pkthdr.caplen = exported;
+  }
+  flow_cb ((u_char *) ctx, &pkthdr, frame->p);
+}
 
-  //sectionExportedOctets
-  MEMCPY (&exportedOctets, &buf[offset], exportedOctets);
-  pkthdr.caplen = pkthdr.len = ntohs (exportedOctets);
-  offset += sizeof (exportedOctets);
-  /* The frame section cannot be longer than the set. */
-  if (pkthdr.caplen > (size_t) (set_end - offset))
-    pkthdr.caplen = set_end - offset;
+/**
+ * @brief Receive an IPFIX message and meter the frames of its PSAMP records.
+ *
+ * The templates of each Transport Session are used to decode the records
+ * (RFC 7011 section 8).
+ *
+ * @param rsock   Socket of -R.
+ * @param cb_ctxt Context of flow_cb ().
+ * @return 1 on success, -1 on a receive error or a discarded message.
+ */
+int
+recv_psamp (int rsock, struct CB_CTXT *cb_ctxt) {
+  static struct decoder *decoder = NULL;
+  /* RFC 7011 section 10: any IPFIX message, whatever --max-l4-payload-size is. */
+  static uint8_t buf[IPFIX_MAX_MESSAGE_SIZE];
+  struct sockaddr_storage from;
+  socklen_t fromlen = sizeof (from);
+  char address[INET6_ADDRSTRLEN] = "";
+  const char *why;
+  uint16_t port = 0;
+  ssize_t recvsize;
 
-  flow_cb ((u_char *) cb_ctxt, &pkthdr, (const u_char *) &buf[offset]);
+  recvsize = recvfrom (rsock, buf, sizeof (buf), 0, (struct sockaddr *) &from, &fromlen);
+  if (recvsize < 0) {
+    perror ("recv");
+    return -1;
+  }
+  if (from.ss_family == AF_INET6) {
+    struct sockaddr_in6 *a = (struct sockaddr_in6 *) &from;
+
+    inet_ntop (AF_INET6, &a->sin6_addr, address, sizeof (address));
+    port = ntohs (a->sin6_port);
+  } else if (from.ss_family == AF_INET) {
+    struct sockaddr_in *a = (struct sockaddr_in *) &from;
+
+    inet_ntop (AF_INET, &a->sin_addr, address, sizeof (address));
+    port = ntohs (a->sin_port);
+  }
+  if (decoder == NULL)
+    decoder = collector_decoder_new (psamp_record, NULL);
+  collector_decoder_set_context (decoder, cb_ctxt);
+  why = collector_decoder_receive (decoder, buf, recvsize, address, port);
+  if (why != NULL) {
+    logit (LOG_WARNING, "recv_psamp: from %s port %u: %s", address, port, why);
+    return -1;
+  }
   return 1;
 }

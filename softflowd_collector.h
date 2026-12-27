@@ -25,6 +25,10 @@ struct decoder;
 struct decoder *
 collector_decoder_new (collector_record_fn *fn, void *ctx);
 
+/** Changes the ctx that fn is given. */
+void
+collector_decoder_set_context (struct decoder *d, void *ctx);
+
 /**
  * Decodes a datagram from address and port. Returns NULL, or why it was
  * discarded; the text is valid until the next call.

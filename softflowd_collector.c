@@ -1324,6 +1324,11 @@ collector_decoder_new (collector_record_fn *fn, void *ctx) {
   return d;
 }
 
+void
+collector_decoder_set_context (struct decoder *d, void *ctx) {
+  d->record_ctx = ctx;
+}
+
 const char *
 collector_decoder_receive (struct decoder *d, const uint8_t *data, size_t len, const char *address, uint16_t port) {
   struct flows flows = { 0 };

@@ -51,6 +51,10 @@
 #define PSAMP_dataLinkFrameSection 315
 /** IPFIX information element sectionExportedOctets (IANA ID 410). */
 #define PSAMP_sectionExportedOctets 410
+#define PSAMP_dataLinkFrameSize 312
+#define PSAMP_observationTimeSeconds 322
+#define PSAMP_observationTimeMilliseconds 323
+#define PSAMP_observationTimeNanoseconds 325
 /** @} */
 
 /** selectorAlgorithm value reported for sampling: systematic count-based sampling. */
