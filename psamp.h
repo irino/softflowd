@@ -51,9 +51,13 @@
 #define PSAMP_dataLinkFrameSection 315
 /** IPFIX information element sectionExportedOctets (IANA ID 410). */
 #define PSAMP_sectionExportedOctets 410
+/** IPFIX information element dataLinkFrameSize (IANA ID 312). */
 #define PSAMP_dataLinkFrameSize 312
+/** IPFIX information element observationTimeSeconds (IANA ID 322). */
 #define PSAMP_observationTimeSeconds 322
+/** IPFIX information element observationTimeMilliseconds (IANA ID 323). */
 #define PSAMP_observationTimeMilliseconds 323
+/** IPFIX information element observationTimeNanoseconds (IANA ID 325). */
 #define PSAMP_observationTimeNanoseconds 325
 /** @} */
 
