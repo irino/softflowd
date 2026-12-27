@@ -182,6 +182,7 @@ struct decoder {
   collector_record_fn *record_fn; /**< given the records of accepted messages */
   void *record_ctx;
   uint32_t export_time; /**< of the message being decoded */
+  char gap[200];        /**< sequence gap of the last datagram, or "" */
 };
 
 /** A field of a data record: the type and the value, which may be cut. */
@@ -1211,6 +1212,7 @@ check_sequence (struct decoder *d, const uint8_t *data, const char *exporter, ui
   uint32_t domain, step;
   size_t i;
 
+  d->gap[0] = '\0';
   if (!d->has_header || !d->has_seq)
     return;
   if (d->version == 10) {
@@ -1230,11 +1232,8 @@ check_sequence (struct decoder *d, const uint8_t *data, const char *exporter, ui
       break;
     }
   }
-  if (st != NULL && st->next != d->seq) {
-    char stamp[40];
-    format_stamp (stamp, sizeof (stamp));
-    fprintf (stderr, "%s Sequence gap (v.%d, %s port %u, domain %u): expected %u, got %u\n", stamp, d->version, exporter, port, domain, st->next, d->seq);
-  }
+  if (st != NULL && st->next != d->seq)
+    snprintf (d->gap, sizeof (d->gap), "Sequence gap (v.%d, %s port %u, domain %u): expected %u, got %u", d->version, exporter, port, domain, st->next, d->seq);
   if (d->version == 10 && d->records_unknown) {
     if (st != NULL)
       *st = d->seqs[--d->nseqs];
@@ -1324,6 +1323,11 @@ collector_decoder_new (collector_record_fn *fn, void *ctx) {
   return d;
 }
 
+const char *
+collector_decoder_gap (const struct decoder *d) {
+  return d->gap[0] != '\0' ? d->gap : NULL;
+}
+
 void
 collector_decoder_set_context (struct decoder *d, void *ctx) {
   d->record_ctx = ctx;
@@ -1346,8 +1350,11 @@ collector_decoder_receive (struct decoder *d, const uint8_t *data, size_t len, c
   }
   flows_clear (&flows);
   free (flows.v);
-  if (d->has_header)
+  d->gap[0] = '\0';
+  if (d->has_header) {
+    check_sequence (d, data, address, port);
     return NULL;
+  }
   return d->nnotes > 0 ? d->notes[0] : "Malformed packet";
 }
 
@@ -1478,8 +1485,14 @@ collector_main (int argc, char **argv) {
       inet_ntop (AF_INET, &((struct sockaddr_in *) &from)->sin_addr, exporter, sizeof (exporter));
     dec.port = ntohs (from.ss_family == AF_INET6 ? ((struct sockaddr_in6 *) &from)->sin6_port : ((struct sockaddr_in *) &from)->sin_port);
     decoder_feed (&dec, buf, (size_t) n, exporter, &flows);
-    if (log_gaps)
+    if (log_gaps) {
       check_sequence (&dec, buf, exporter, dec.port);
+      if (dec.gap[0] != '\0') {
+        char stamp[40];
+        format_stamp (stamp, sizeof (stamp));
+        fprintf (stderr, "%s %s\n", stamp, dec.gap);
+      }
+    }
     if (text) {
       print_text (&dec, &flows, exporter);
     } else {

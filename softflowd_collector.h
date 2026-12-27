@@ -25,6 +25,10 @@ struct decoder;
 struct decoder *
 collector_decoder_new (collector_record_fn *fn, void *ctx);
 
+/** The sequence gap before the last accepted datagram, or NULL. */
+const char *
+collector_decoder_gap (const struct decoder *d);
+
 /** Changes the ctx that fn is given. */
 void
 collector_decoder_set_context (struct decoder *d, void *ctx);

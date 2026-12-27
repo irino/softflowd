@@ -324,5 +324,9 @@ recv_psamp (int rsock, struct CB_CTXT *cb_ctxt) {
     logit (LOG_WARNING, "recv_psamp: from %s port %u: %s", address, port, why);
     return -1;
   }
+  /* RFC 7011 section 9: note lost or reordered messages. */
+  why = collector_decoder_gap (decoder);
+  if (why != NULL)
+    logit (LOG_WARNING, "recv_psamp: %s", why);
   return 1;
 }
